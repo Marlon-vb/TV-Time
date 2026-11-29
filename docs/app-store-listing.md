@@ -176,6 +176,19 @@ If you already use the app and don't have a profile picture yet, you'll be asked
 ```
 [649]
 
+## What's New: 1.2.1 (4000)
+
+```
+THE APP OPENS AGAIN
+Version 1.2.0 could close as soon as you opened it. This update fixes that. Your shows, history, and account stay on the device.
+
+NEW EPISODE ALERTS
+Get a notification when a new episode of a show you follow is out. Turn it on in Settings. Archived shows stay quiet, and the app asks for notification permission only when you turn alerts on.
+
+WHERE TO WATCH
+Show and movie pages list the streaming services that include the title, plus rent and buy options when they exist. The list uses your device region, and streaming data is provided by JustWatch.
+```
+
 ---
 
 ## Before submitting
