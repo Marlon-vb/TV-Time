@@ -5,12 +5,13 @@ import { getSetting, setSetting } from "./db";
 import { disableRemoteEpisodeAlerts, syncEpisodeAlerts } from "./episode-alerts";
 
 /**
- * "New episode is out" alerts.
+ * "New episode is out" alerts, plus the season alerts that ride along.
  *
- * Signed in, with a push token registered: the server sends them. Air dates
- * are checked when the episode actually airs, there is no 64-notification
- * cap, and the push arrives even if the app has not been opened. The show
- * list is the same one the calendar uses.
+ * Signed in, with a push token registered: the server sends episode alerts
+ * and the season alerts (announced, one week away, out). Air dates are
+ * checked when the episode actually airs, there is no 64-notification cap,
+ * and the push arrives even if the app has not been opened. The show list is
+ * the same one the calendar uses. Season alerts have no on-device fallback.
  *
  * Signed out, or whenever that upload fails: fall back to scheduling on the
  * device. iOS caps pending notifications at 64, so only the nearest ~60 are

@@ -1,11 +1,7 @@
 # What's New
 
-Draft for the next App Store update. Version and build numbers stay where they are until that release is cut.
+Draft for 1.3.0. The marketing version is already bumped in app.json, Info.plist, and the Xcode project. The build number still comes from Xcode Cloud.
 
-New episode alerts
+New season alerts
 
-Get a notification when a new episode of a show you follow is out. Turn it on in Settings. Archived shows stay quiet, and the app asks for notification permission only when you turn alerts on.
-
-Where to watch
-
-Show and movie pages list the streaming services that include the title, plus rent and buy options when they exist. The list uses your device region, and streaming data is provided by JustWatch.
+Get a notification when a new season of a show you follow is announced, when it starts in one week, and when it is out. These are on by default. Turn any of them off in Settings.

@@ -2,6 +2,8 @@
 --
 -- Run in the Supabase SQL editor after schema.sql. Idempotent: safe to re-run.
 -- Does not send anything until episode_alert_config has a row (see the README).
+-- New-season alerts are season-alerts.sql. They reuse the cron job this file
+-- schedules, so do not add a second one.
 --
 -- Episode alerts: the phone uploads the shows it follows (the same set the
 -- calendar is built from). A job asks TVmaze for air dates every 15 minutes, the same

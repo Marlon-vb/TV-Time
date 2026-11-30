@@ -189,6 +189,13 @@ WHERE TO WATCH
 Show and movie pages list the streaming services that include the title, plus rent and buy options when they exist. The list uses your device region, and streaming data is provided by JustWatch.
 ```
 
+## What's New: 1.3.0 (4000)
+
+```
+NEW SEASON ALERTS
+Get a notification when a new season of a show you follow is announced, when it starts in one week, and when it is out. These are on by default. Turn any of them off in Settings.
+```
+
 ---
 
 ## Before submitting

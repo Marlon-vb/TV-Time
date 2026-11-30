@@ -23,9 +23,10 @@ Everything the web app does, natively:
 - **Profile** stats: time watched, episodes per month, top shows and genres,
   plus 12 achievements to unlock (Century Club, Binge Lord, Zero Inbox…)
 - **TV Time import**: pick your export zip straight from the Files app
-- **Episode notifications**: locally scheduled at each episode's exact air
-  time — delivered by iOS even with the app closed, no push server involved.
-  Air dates refresh on launch and via background sync.
+- **Episode and season notifications**: signed in, the server sends a push
+  when a new episode airs and when a new season is announced, a week away, or
+  out. Signed out, episode alerts are scheduled on the phone at each episode's
+  air time. Air dates refresh on launch and via background sync.
 
 ## Run it on your iPhone (no Mac needed)
 

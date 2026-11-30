@@ -1,5 +1,6 @@
 import { getSetting } from "./db";
 import * as repo from "./repo";
+import { seasonAlertPrefs } from "./season-alert-prefs";
 import { registerPushTokenIfAllowed } from "./social/api";
 import { supabase } from "./supabase";
 
@@ -73,9 +74,23 @@ export async function syncEpisodeAlerts(): Promise<boolean> {
 
   // Last, so a failed show upload cannot turn the server path on while the
   // phone is still scheduling locally. enabled_at is stamped by a trigger.
-  const { error: prefError } = await supabase.from("notification_prefs").upsert({
+  // Season switches default on. If the server has not been migrated yet, the
+  // extra columns are rejected and we retry the episode flag alone so episode
+  // alerts stay on the server instead of doubling up with the on-device queue.
+  const seasons = seasonAlertPrefs(getSetting);
+  let { error: prefError } = await supabase.from("notification_prefs").upsert({
     user_id: id,
     episode_alerts: true,
+    season_announced: seasons.announced,
+    season_week: seasons.week,
+    season_premiere: seasons.premiere,
   });
+  if (prefError) {
+    const retry = await supabase.from("notification_prefs").upsert({
+      user_id: id,
+      episode_alerts: true,
+    });
+    prefError = retry.error;
+  }
   return !prefError;
 }
