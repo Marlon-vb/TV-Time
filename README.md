@@ -41,8 +41,9 @@ App Store listing: name `TV App`, subtitle `Social Show & Movie Tracker`.
 - **Friends** (optional) — follow people, an activity feed, episode comments
   with GIFs, community ratings and best-character votes
 - **Home-screen widget** — what's up next, without opening the app
-- **Episode notifications** — scheduled locally at each episode's exact air
-  time; no push server involved
+- **Episode and season notifications** — a new episode, and a new season when
+  it is announced, a week away, or out. Signed in, the server sends them.
+  Signed out, episode alerts are scheduled on the phone.
 - **Profile stats and diary** — time watched, top shows and genres, and every
   episode day by day
 - **Import** — bring in an export from the original TV Time app via the Files

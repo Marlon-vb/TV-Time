@@ -9,6 +9,22 @@ function read(rel: string): string {
 }
 
 describe("iOS release launch", () => {
+  it("ships one marketing version across app.json, Info.plist, and Xcode", () => {
+    const app = JSON.parse(read("app.json")) as { expo: { version: string } };
+    const version = app.expo.version;
+    expect(version).toBe("1.3.0");
+    expect(read("ios/TVTime/Info.plist")).toContain(
+      `<key>CFBundleShortVersionString</key>\n    <string>${version}</string>`
+    );
+    const marks = read("ios/TVTime.xcodeproj/project.pbxproj").match(
+      /MARKETING_VERSION = [^;]+;/g
+    );
+    expect(marks).not.toBeNull();
+    for (const mark of marks ?? []) {
+      expect(mark).toBe(`MARKETING_VERSION = ${version};`);
+    }
+  });
+
   it("adopts the UIScene lifecycle the iOS 27 SDK requires", () => {
     const plist = read("ios/TVTime/Info.plist");
     const appDelegate = read("ios/TVTime/AppDelegate.swift");

@@ -182,11 +182,33 @@ on conflict (single) do update
 
 Until that row exists the scheduled job wakes up and does nothing.
 
-The show list only reaches the server after someone turns **Episode
-notifications** on in Settings (that is also when iOS asks for permission)
-and the app is signed in. Ship the app update after this is in place.
-Before the tables exist, the app keeps scheduling alerts on the phone, so
-nothing goes quiet.
+The show list only reaches the server after someone turns **notifications**
+on in Settings (that is also when iOS asks for permission) and the app is
+signed in. Ship the app update after this is in place. Before the tables
+exist, the app keeps scheduling alerts on the phone, so nothing goes quiet.
+
+## New season alerts
+
+Three more pushes for the same followed shows, sent by the same
+`episode-alerts` function on the same 15-minute schedule. No new secret and
+no new cron job.
+
+1. A new season is announced (a season number shows up on the show after we have already snapshotted its season list).
+2. A new season starts in one week (the first episode's air time is about seven days away).
+3. A new season is out (that air time has passed).
+
+Each one is delivered once per person per show per season. The first snapshot of a show is backlog, so the job does not announce seasons that were already listed, and the one-week and premiere alerts only fire inside a short window.
+
+1. **SQL Editor** → paste [`season-alerts.sql`](./season-alerts.sql) → **Run**. Safe to re-run. Run it after `alerts-and-watch.sql`. It does not schedule anything.
+2. Redeploy the function that is already on the cron job:
+
+```bash
+supabase functions deploy episode-alerts --no-verify-jwt
+```
+
+Run the SQL before the deploy. If the function goes out first, episode alerts still send and season alerts wait until the tables exist.
+
+The server can go live before the App Store build. People who already turned notifications on get the three season alerts (they default on, and a tap opens the show on the current app). The Settings switches that turn each one off ship in 1.3.0. Until that build is installed, turning notifications off entirely is what stops them. Signed-out phones do not get season alerts; those need the server.
 
 ## Where to watch (~2 minutes)
 

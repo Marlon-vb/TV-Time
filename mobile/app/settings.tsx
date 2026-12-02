@@ -34,6 +34,11 @@ import { deleteAccount } from "@/lib/social/api";
 import { replayOnboarding } from "@/lib/onboarding";
 import { alwaysShowSpoilers, setAlwaysShowSpoilers } from "@/lib/spoilers";
 import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "@/lib/legal";
+import {
+  SEASON_ALERT_OPTIONS,
+  seasonAlertPrefs,
+  type SeasonAlertKind,
+} from "@/lib/season-alert-prefs";
 
 export default function SettingsScreen() {
   return (
@@ -122,27 +127,36 @@ const bodyText = { color: colors.muted, fontSize: 12, lineHeight: 18 } as const;
 
 function NotificationsSection() {
   const [enabled, setEnabled] = useState(notificationsEnabled());
+  const [seasons, setSeasons] = useState(() => seasonAlertPrefs(getSetting));
   const [message, setMessage] = useState<string | null>(null);
 
   const toggle = async (on: boolean) => {
     const ok = await setNotificationsEnabled(on);
     if (on && !ok) {
       setMessage(
-        "Notifications are blocked for TV App — allow them in iOS Settings → Notifications."
+        "Notifications are blocked for TV App. Allow them in iOS Settings, then Notifications."
       );
       setEnabled(false);
       return;
     }
     setMessage(
       on
-        ? "You'll be notified when a new episode of a show you follow airs."
+        ? "You'll be notified when a new episode airs, and when a new season is announced, a week away, or out."
         : null
     );
     setEnabled(on);
   };
 
+  const toggleSeason = async (kind: SeasonAlertKind, on: boolean) => {
+    const option = SEASON_ALERT_OPTIONS.find((row) => row.kind === kind);
+    if (!option) return;
+    setSetting(option.setting, on ? "1" : "0");
+    setSeasons(seasonAlertPrefs(getSetting));
+    await rescheduleAll();
+  };
+
   return (
-    <Section title="Episode notifications">
+    <Section title="Notifications">
       <View
         style={{
           flexDirection: "row",
@@ -151,23 +165,46 @@ function NotificationsSection() {
         }}
       >
         <Text style={{ ...bodyText, flex: 1, paddingRight: 12 }}>
-          Get notified when a new episode of a show you follow airs. Archived
-          shows stay quiet. Permission is asked when you turn this on, not when
-          you first open the app.
+          Get notified when a new episode of a show you follow airs. Season
+          alerts below are on by default. Archived shows stay quiet. Permission
+          is asked when you turn this on, not when you first open the app.
         </Text>
         <Switch
           value={enabled}
           onValueChange={(v) => void toggle(v)}
           trackColor={{ true: colors.accent, false: colors.overlay }}
           thumbColor={colors.ink}
+          accessibilityLabel="Episode notifications"
         />
       </View>
+      {enabled &&
+        SEASON_ALERT_OPTIONS.map((option) => (
+          <View
+            key={option.kind}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <Text style={{ ...bodyText, flex: 1, paddingRight: 12 }}>
+              {option.label}
+            </Text>
+            <Switch
+              value={seasons[option.kind]}
+              onValueChange={(value) => void toggleSeason(option.kind, value)}
+              trackColor={{ true: colors.accent, false: colors.overlay }}
+              thumbColor={colors.ink}
+              accessibilityLabel={option.label}
+            />
+          </View>
+        ))}
       {enabled && (
         <Button
           label="Send test notification"
           onPress={() => {
             void sendTestNotification();
-            setMessage("Test scheduled — it should pop up in a few seconds.");
+            setMessage("Test scheduled. It should pop up in a few seconds.");
           }}
         />
       )}
