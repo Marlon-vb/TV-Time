@@ -51,8 +51,36 @@ export async function setNotificationsEnabled(on: boolean): Promise<boolean> {
 import { pickUpcomingForScheduling } from "./schedulePick";
 export { pickUpcomingForScheduling };
 
-/** Drop and re-create the scheduled set from the current library. */
-export async function rescheduleAll(): Promise<number> {
+let running: Promise<number> | null = null;
+let queued: Promise<number> | null = null;
+
+/**
+ * Drop and re-create the scheduled set from the current library.
+ *
+ * Launch sync, a follow, the Settings switches and sign-in all call this, and
+ * two overlapping passes would each cancel and then each schedule, so every
+ * episode alerted twice. Calls are run one at a time; any that arrive during a
+ * pass share a single follow-up pass, which sees the latest library.
+ */
+export function rescheduleAll(): Promise<number> {
+  if (!running) {
+    running = rescheduleNow().finally(() => {
+      running = null;
+    });
+    return running;
+  }
+  if (!queued) {
+    queued = running
+      .catch(() => 0)
+      .then(() => {
+        queued = null;
+        return rescheduleAll();
+      });
+  }
+  return queued;
+}
+
+async function rescheduleNow(): Promise<number> {
   if (!notificationsEnabled()) {
     await Notifications.cancelAllScheduledNotificationsAsync();
     await disableRemoteEpisodeAlerts().catch(() => {});
@@ -90,6 +118,8 @@ export async function rescheduleAll(): Promise<number> {
 
   for (const { show, episode } of picked) {
     await Notifications.scheduleNotificationAsync({
+      // Stable per episode: scheduling it again replaces it, never doubles it.
+      identifier: `episode-${episode.id}`,
       content: {
         title: show.name,
         body: `${epCode(episode.season, episode.number)} · ${episode.name || "New episode"} is out now`,
