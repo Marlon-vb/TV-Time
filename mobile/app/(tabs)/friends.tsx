@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import AgreementLine from "@/components/AgreementLine";
+import AccountCard from "@/components/AccountCard";
 import Avatar from "@/components/Avatar";
 import Bouncy from "@/components/Bouncy";
 import Poster from "@/components/Poster";
@@ -74,15 +74,10 @@ export default function FriendsScreen() {
     return (
       <View>
         <ScreenHeader title="Friends" />
+        {/* Sign in right here. Sending people to the Profile tab lost them
+            on the way; AccountCard carries the agreement line itself. */}
         <View style={{ padding: 16 }}>
-          <EmptyState
-            icon="people-outline"
-            title="Sign in to connect"
-            body="Head to your Profile tab and sign in with Apple to follow friends, see what they're watching, and comment together."
-          />
-          {/* Secondary mention; the primary one is at the sign-in button
-              itself, in AccountCard on the Profile tab. */}
-          <AgreementLine style={{ marginTop: 14 }} />
+          <AccountCard />
         </View>
       </View>
     );
