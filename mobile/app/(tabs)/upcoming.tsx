@@ -15,7 +15,14 @@ import ScreenHeader from "@/components/ScreenHeader";
 import { EmptyState, card } from "@/components/ui";
 import { colors, fonts, radius, TAB_BAR_CLEARANCE } from "@/lib/theme";
 import { epCode, fmtDate, fmtTime, relativeDay } from "@/lib/format";
-import { localDateIso, localDayOf, monthGrid, shiftMonth } from "@/lib/calendar";
+import {
+  firstDayOfWeek,
+  localDateIso,
+  localDayOf,
+  monthGrid,
+  shiftMonth,
+  weekdayLetters,
+} from "@/lib/calendar";
 import * as repo from "@/lib/repo";
 import { useFocusData } from "@/lib/useFocusData";
 import { useTabTop } from "@/lib/useTabTop";
@@ -313,7 +320,9 @@ function ViewToggle({
 
 /* ---------------------------------------------------------------- calendar */
 
-const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+// Read once: the region on the phone decides Sunday or Monday weeks.
+const FIRST_DAY = firstDayOfWeek();
+const WEEKDAYS = weekdayLetters(FIRST_DAY);
 
 function CalendarView({
   sections,
@@ -344,7 +353,7 @@ function CalendarView({
     return map;
   }, [sections]);
 
-  const grid = monthGrid(cursor.year, cursor.month);
+  const grid = monthGrid(cursor.year, cursor.month, FIRST_DAY);
   const selectedItems = selected ? (byDay.get(selected) ?? []) : [];
 
   return (
