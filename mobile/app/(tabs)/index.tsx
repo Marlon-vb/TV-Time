@@ -17,7 +17,7 @@ import RecentlyWatched, { RECENT_LIMIT } from "@/components/RecentlyWatched";
 import ScreenHeader from "@/components/ScreenHeader";
 import { EmptyState, card } from "@/components/ui";
 import { accentGradient, colors, fonts, TAB_BAR_CLEARANCE } from "@/lib/theme";
-import { epCode, relativeDay } from "@/lib/format";
+import { epCode, relativeDay, spokenEpisode } from "@/lib/format";
 import * as repo from "@/lib/repo";
 import { maybeAskForReview } from "@/lib/review";
 import { rescheduleAll } from "@/lib/notifications";
@@ -327,7 +327,17 @@ function WatchNextCard({
           </View>
         )}
       </View>
-      <CheckButton checked={false} onToggle={onWatched} size={46} />
+      <CheckButton
+        checked={false}
+        onToggle={onWatched}
+        size={46}
+        label={spokenEpisode({
+          show: item.show.name,
+          season: item.episode.season,
+          number: item.episode.number,
+          name: item.episode.name,
+        })}
+      />
     </Bouncy>
   );
 }

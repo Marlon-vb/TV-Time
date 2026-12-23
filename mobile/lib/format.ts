@@ -75,3 +75,18 @@ export function monthLabel(yyyyMm: string): string {
     month: "short",
   });
 }
+
+/**
+ * What a screen reader says for an episode: "Severance, season 2, episode 5,
+ * Chikhai Bardo". "S02E05" read aloud is letter soup.
+ */
+export function spokenEpisode(input: {
+  show?: string | null;
+  season: number;
+  number: number;
+  name?: string | null;
+}): string {
+  return [input.show, `season ${input.season}`, `episode ${input.number}`, input.name]
+    .filter((part) => part && String(part).trim())
+    .join(", ");
+}

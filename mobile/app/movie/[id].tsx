@@ -182,7 +182,12 @@ export default function MovieScreen() {
             padding: 14,
           }}
         >
-          <CheckButton checked={isWatched} size={48} onToggle={toggleWatched} />
+          <CheckButton
+            checked={isWatched}
+            size={48}
+            onToggle={toggleWatched}
+            label={movie.title}
+          />
           <View style={{ flex: 1 }}>
             <Text style={{ color: colors.fg, fontFamily: fonts.display, fontSize: 14 }}>
               {isWatched ? "Watched" : "On your watchlist"}

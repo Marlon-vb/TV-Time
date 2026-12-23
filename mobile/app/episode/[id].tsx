@@ -19,7 +19,7 @@ import CheckButton from "@/components/CheckButton";
 import Poster from "@/components/Poster";
 import { card, sectionLabel } from "@/components/ui";
 import { colors, fonts, radius, scrimGradient } from "@/lib/theme";
-import { epCode, fmtDate, fmtTime, relativeDay } from "@/lib/format";
+import { epCode, fmtDate, fmtTime, relativeDay, spokenEpisode } from "@/lib/format";
 import * as repo from "@/lib/repo";
 import { maybeAskForReview } from "@/lib/review";
 import { episodeShareMessage } from "@/lib/share";
@@ -352,6 +352,12 @@ function EpisodePage({
             disabled={!isAired}
             size={48}
             onToggle={onCheckPress}
+            label={spokenEpisode({
+              show: show.name,
+              season: episode.season,
+              number: episode.number,
+              name: episode.name,
+            })}
           />
           <View style={{ flex: 1 }}>
             <Text style={{ color: colors.fg, fontFamily: fonts.display, fontSize: 14 }}>

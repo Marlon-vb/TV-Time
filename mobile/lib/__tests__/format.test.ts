@@ -21,3 +21,13 @@ describe("watchTimeCompact", () => {
     }
   });
 });
+
+describe("spokenEpisode", () => {
+  it("reads an episode in words", async () => {
+    const { spokenEpisode } = await import("../format");
+    expect(
+      spokenEpisode({ show: "Severance", season: 2, number: 5, name: "Trojan's Horse" })
+    ).toBe("Severance, season 2, episode 5, Trojan's Horse");
+    expect(spokenEpisode({ season: 1, number: 3, name: " " })).toBe("season 1, episode 3");
+  });
+});

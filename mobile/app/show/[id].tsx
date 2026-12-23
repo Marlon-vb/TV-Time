@@ -27,7 +27,7 @@ import {
   radius,
   scrimGradient,
 } from "@/lib/theme";
-import { epCode, fmtDate, relativeDay } from "@/lib/format";
+import { epCode, fmtDate, relativeDay, spokenEpisode } from "@/lib/format";
 import * as repo from "@/lib/repo";
 import { maybeAskForReview } from "@/lib/review";
 import * as tvmaze from "@/lib/tvmaze";
@@ -876,6 +876,12 @@ const EpisodeItem = memo(function EpisodeItem({
     <Pressable
       onPress={() => router.push(`/episode/${ep.id}` as never)}
       onLongPress={() => isAired && !isWatched && onMarkUpTo(ep.id)}
+      accessibilityRole="button"
+      accessibilityLabel={
+        spokenEpisode({ season: ep.season, number: ep.number, name: ep.name }) +
+        (isAired ? "" : ", not aired yet")
+      }
+      accessibilityHint="Opens the episode"
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -892,6 +898,7 @@ const EpisodeItem = memo(function EpisodeItem({
         disabled={!isAired}
         size={32}
         onToggle={(next) => onToggle(ep.id, next)}
+        label={spokenEpisode({ season: ep.season, number: ep.number, name: ep.name })}
       />
 
       <View style={{ flex: 1 }}>
