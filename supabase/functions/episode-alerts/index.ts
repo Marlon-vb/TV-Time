@@ -556,6 +556,42 @@ async function deliverSeasonAlerts(
   };
 }
 
+/**
+ * Deletes files queued in storage_cleanup (photos of deleted comments and
+ * deleted accounts). SQL can no longer remove storage files directly, so the
+ * database queues the paths and this job removes them through the Storage
+ * API. Best effort: a failure leaves the rows queued for the next run.
+ */
+async function processStorageCleanup(db: SupabaseClient): Promise<number> {
+  const { data, error } = await db
+    .from("storage_cleanup")
+    .select("bucket_id, name")
+    .order("queued_at", { ascending: true })
+    .limit(500);
+  if (error || !data || data.length === 0) return 0;
+  const byBucket = new Map<string, string[]>();
+  for (const row of data) {
+    const list = byBucket.get(row.bucket_id as string) ?? [];
+    list.push(row.name as string);
+    byBucket.set(row.bucket_id as string, list);
+  }
+  let removed = 0;
+  for (const [bucket, names] of byBucket) {
+    for (let i = 0; i < names.length; i += 100) {
+      const chunk = names.slice(i, i + 100);
+      const { error: removeErr } = await db.storage.from(bucket).remove(chunk);
+      if (removeErr) continue;
+      const { error: dequeueErr } = await db
+        .from("storage_cleanup")
+        .delete()
+        .eq("bucket_id", bucket)
+        .in("name", chunk);
+      if (!dequeueErr) removed += chunk.length;
+    }
+  }
+  return removed;
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
   const secret = Deno.env.get("NOTIFY_SECRET");
@@ -567,6 +603,12 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
   );
+
+  try {
+    await processStorageCleanup(db);
+  } catch {
+    // Never block alerts on file cleanup. The queue is retried next run.
+  }
 
   const { data: prefs, error: prefErr } = await db
     .from("notification_prefs")

@@ -278,6 +278,41 @@ shows that provider's attribution — both require it.
 > whose terms apply, where to report one. Setting that secret on its own makes
 > all three false, and they are the pages filed with Apple.
 
+## Hardening (v1.3.1, ~10 minutes)
+
+Closes abuse and privacy gaps: push tokens that followed a phone to its next
+owner, spammy pushes, oversized or foreign uploads, report handling, and
+comment photos left behind after a delete. All files are idempotent.
+
+1. **SQL Editor**, run these files in this order (each one whole):
+   `schema.sql`, `notifications.sql`, `trending.sql`, then `hardening.sql`.
+2. **Add yourself as a moderator** so new reports reach your phone:
+
+   ```sql
+   insert into public.moderators (user_id) values ('<your user id>')
+   on conflict do nothing;
+   ```
+
+   Your user id is in **Authentication > Users**. Open reports are in the
+   `open_reports` view (SQL Editor or Table Editor, service role only).
+3. **Redeploy** the functions that changed:
+
+   ```bash
+   supabase functions deploy gifs
+   supabase functions deploy watch
+   supabase functions deploy episode-alerts --no-verify-jwt
+   ```
+
+   `gifs` and `watch` now answer signed-in users only (the app only calls
+   them when signed in). `episode-alerts` now also deletes queued comment
+   photos every 15 minutes.
+4. **Test account deletion once** on a test account: delete it in the app,
+   then check its photos are gone from the `comment-photos` bucket within
+   15 minutes and its row is gone from `storage_cleanup`.
+
+The new checks on ratings, names and image links are added as `NOT VALID`,
+so old rows are left alone and only new writes are checked.
+
 ## Security notes (important)
 
 - The **anon / public key is meant to be embedded in the app.** It's safe to

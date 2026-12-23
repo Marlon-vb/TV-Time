@@ -14,10 +14,12 @@
 // Secret:  TMDB_KEY — already set for movies and artwork.
 // Table:   run ../../alerts-and-watch.sql once (the watch_provider_cache section)
 //
-// JWT verification stays ON, so only a signed-in user can call it. Someone
+// JWT verification stays ON, and the handler checks for a real signed-in
+// user, since the public anon key also passes JWT verification. Someone
 // signed out with their own TMDB key talks to TMDB directly instead.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { signedInUserId } from "../_shared/auth.ts";
 
 /** Lineups move, but a day is the right trade against TMDB's rate limit. */
 const TTL_MS = 24 * 60 * 60 * 1000;
@@ -112,6 +114,9 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
   );
+  if (!(await signedInUserId(req, db))) {
+    return json({ error: "sign in required" }, 401);
+  }
 
   let tmdbId = query.tmdbId;
   try {

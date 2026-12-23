@@ -43,7 +43,7 @@ language sql stable security definer set search_path = public as $$
     select w.show_id, w.user_id
     from public.watched_episodes w
     where coalesce(w.watched_at, w.created_at)
-          > now() - make_interval(days => greatest(p_days, 1))
+          > now() - make_interval(days => least(greatest(p_days, 1), 31))
   ),
   agg as (
     select show_id,
@@ -52,15 +52,18 @@ language sql stable security definer set search_path = public as $$
     from win group by show_id
   )
   -- watched_episodes carries no artwork, and hydrating 20 shows from TVmaze
-  -- costs the client ten seconds. Activities do carry it, so borrow the most
-  -- recent; the client hydrates whatever is still missing (usually nothing).
+  -- costs the client ten seconds. Activities do carry it, but clients write
+  -- activities, so only a name and poster that at least two people agree on
+  -- are borrowed; the client hydrates whatever is still missing.
   select a.show_id, a.watchers, a.episodes, art.show_name, art.poster_url
   from agg a
   left join lateral (
     select ac.show_name, ac.poster_url
     from public.activities ac
     where ac.show_id = a.show_id and ac.poster_url is not null
-    order by ac.created_at desc
+    group by ac.show_name, ac.poster_url
+    having count(distinct ac.user_id) >= 2
+    order by count(distinct ac.user_id) desc, max(ac.created_at) desc
     limit 1
   ) art on true
   order by a.watchers desc, a.episodes desc
@@ -81,7 +84,7 @@ language sql stable security definer set search_path = public as $$
            count(distinct w.user_id)::integer as watchers
     from public.watched_episodes w
     where coalesce(w.watched_at, w.created_at)
-          > now() - make_interval(days => greatest(p_days, 1))
+          > now() - make_interval(days => least(greatest(p_days, 1), 31))
     group by w.show_id, w.season, w.episode
   )
   select a.show_id, a.season, a.episode, a.watchers,
@@ -92,7 +95,9 @@ language sql stable security definer set search_path = public as $$
     from public.activities ac
     where ac.show_id = a.show_id and ac.season = a.season
       and ac.episode = a.episode and ac.poster_url is not null
-    order by ac.created_at desc
+    group by ac.show_name, ac.episode_name, ac.poster_url
+    having count(distinct ac.user_id) >= 2
+    order by count(distinct ac.user_id) desc, max(ac.created_at) desc
     limit 1
   ) art on true
   order by a.watchers desc
