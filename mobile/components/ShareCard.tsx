@@ -5,7 +5,8 @@ import MaskedView from "@react-native-masked-view/masked-view";
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
 import { accentGradient, colors, fonts } from "@/lib/theme";
-import { starString } from "@/lib/share";
+import { SITE, starString } from "@/lib/share";
+import { useAuth } from "@/lib/social/auth";
 import { cardBackdrop, watchTimeLine, type CardData } from "@/lib/share-card";
 
 /**
@@ -47,6 +48,10 @@ const SCRIM = {
 
 export default function ShareCard({ card }: { card: CardData }) {
   const backdrop = cardBackdrop(card);
+  const { profile } = useAuth();
+  // The placeholder name from sign-up is nobody's handle; leave it off.
+  const username =
+    profile && !profile.username.startsWith("user_") ? profile.username : null;
   const scrim = SCRIM[card.kind === "top" ? "list" : "headline"];
 
   return (
@@ -97,7 +102,7 @@ export default function ShareCard({ card }: { card: CardData }) {
         ) : (
           <Top card={card} />
         )}
-        <Wordmark />
+        <Wordmark username={username} />
       </View>
     </View>
   );
@@ -202,12 +207,20 @@ function GradientNumber({
 
 /** Small enough to be a signature, not an ad — a card that looks like an ad
  *  does not get posted. */
-function Wordmark() {
+function Wordmark({ username }: { username: string | null }) {
+  // The handle and address make a posted card findable: an image carries no
+  // tappable link, but people can search a name or type a short address.
+  const where = SITE.replace(/^https?:\/\//, "");
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-      <Ionicons name="tv" size={40} color={colors.accent} />
-      <Text style={{ color: colors.faint, fontFamily: fonts.display, fontSize: 34 }}>
-        TV App
+    <View style={{ gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+        <Ionicons name="tv" size={40} color={colors.accent} />
+        <Text style={{ color: colors.faint, fontFamily: fonts.display, fontSize: 34 }}>
+          TV App
+        </Text>
+      </View>
+      <Text style={{ color: colors.faint, fontFamily: fonts.display, fontSize: 26 }}>
+        {username ? `@${username} · ${where}` : where}
       </Text>
     </View>
   );
