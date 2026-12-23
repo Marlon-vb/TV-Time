@@ -14,6 +14,13 @@ struct UpNextItem: Codable, Identifiable {
     let detail: String
 }
 
+/// Opens the episode screen in the app (expo-router route /episode/[id]).
+/// Sample rows have negative ids and no link, so tapping them opens the app.
+func episodeURL(_ item: UpNextItem) -> URL? {
+    guard item.id > 0 else { return nil }
+    return URL(string: "tvtime://episode/\(item.id)")
+}
+
 struct UpNextData: Codable {
     let updatedAt: String
     let count: Int
@@ -33,13 +40,14 @@ func loadUpNext() -> UpNextData? {
 }
 
 // Sample used for the widget gallery / placeholder before the app has run.
+// Negative ids mark it as sample data (see episodeURL).
 let sampleData = UpNextData(
     updatedAt: "",
     count: 5,
     items: [
-        UpNextItem(id: 1, show: "Severance", code: "S02E05", detail: "Aired 2 days ago"),
-        UpNextItem(id: 2, show: "The Bear", code: "S03E01", detail: "Aired today"),
-        UpNextItem(id: 3, show: "Shrinking", code: "S02E08", detail: "Aired 5 days ago"),
+        UpNextItem(id: -1, show: "Severance", code: "S02E05", detail: "Aired 2 days ago"),
+        UpNextItem(id: -2, show: "The Bear", code: "S03E01", detail: "Aired today"),
+        UpNextItem(id: -3, show: "Shrinking", code: "S02E08", detail: "Aired 5 days ago"),
     ]
 )
 
@@ -134,6 +142,8 @@ struct SmallWidget: View {
             }
             Spacer(minLength: 0)
         }
+        // A small widget is one tap target: it opens the first episode.
+        .widgetURL(data.items.first.flatMap(episodeURL))
     }
 }
 
@@ -168,7 +178,11 @@ struct MediumWidget: View {
                 EmptyView()
             } else {
                 ForEach(Array(data.items.prefix(3))) { item in
-                    Row(item: item)
+                    if let url = episodeURL(item) {
+                        Link(destination: url) { Row(item: item) }
+                    } else {
+                        Row(item: item)
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -201,7 +215,7 @@ struct UpNextWidget: Widget {
             UpNextWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Up Next")
-        .description("The next episodes waiting in your TV Time backlog.")
+        .description("The next episodes waiting in your TV App backlog.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
