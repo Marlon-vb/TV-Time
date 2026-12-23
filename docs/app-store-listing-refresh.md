@@ -9,6 +9,10 @@ Why now: TV Time shut down on 15 July 2026 and its users are looking for a new
 tracker. The live listing (version 1.3.0, 1 rating in the US store) never says
 what those users search for: import, history, episode tracker.
 
+**Decision (24 Dec 2026): Marlon picked option B.** Still not published:
+the subtitle, keywords and description ship with the next version
+submission; the promotional text can go live on its own.
+
 Counts in brackets, all inside Apple's limits. No em dashes, no prices, no
 other platforms.
 
@@ -22,8 +26,8 @@ for that reason. TV Time the app is gone, but the name is still a trademark.
 
 | Option | Where TV Time appears | Search gain | Risk |
 |---|---|---|---|
-| A, safe (recommended) | Nowhere in the listing. The app itself already says "Import from TV Time" in Settings | Medium: ranks for import, episode tracker, watchlist | Low |
-| B, bolder | Subtitle and promotional text | High: matches "tv time" searches | Rejection or a trademark complaint. Some rivals do it, which proves only that it sometimes passes |
+| A, safe | Nowhere in the listing. The app itself already says "Import from TV Time" in Settings | Medium: ranks for import, episode tracker, watchlist | Low |
+| B, bolder (picked) | Subtitle and promotional text | High: matches "tv time" searches | Rejection or a trademark complaint. Some rivals do it, which proves only that it sometimes passes |
 
 Keywords never include "tv time" or "tvtime" in either option: the keyword
 field is where 2.3.7 rejections are most common.
@@ -55,7 +59,9 @@ The live subtitle is "Social TV Show & Movie Tracker" while
 `app-store-listing.md` says "Track every show and film". Either option
 replaces both; update `app-store-listing.md` once one is picked.
 
-## Keywords (100), for option A
+## Keywords (100)
+
+Option A:
 
 No word repeats the name or subtitle (Apple indexes those already).
 
@@ -64,8 +70,13 @@ show,series,binge,calendar,watched,diary,anime,upcoming,import,friends,social,hi
 ```
 [95]
 
-For option B, swap `import` for `episode,watchlist` and drop `next`
-(the subtitle then carries import).
+Option B (picked). The subtitle carries show, tracker and import, so those
+leave the field and episode and watchlist come in:
+
+```
+series,binge,calendar,watched,diary,anime,upcoming,episode,watchlist,friends,social,history,film
+```
+[96]
 
 ## Promotional text (170)
 
@@ -173,7 +184,10 @@ and captions are approved.
 
 ## Before publishing
 
-- Pick option A or B.
+- Option B picked. Once it is live, copy subtitle, keywords, promotional text
+  and description into `app-store-listing.md` so it matches the store again.
+- If Apple rejects for guideline 2.3.7, fall back to option A's subtitle and
+  promotional text; the keywords and description already avoid the name.
 - Description and What's New mention features that need the latest SQL on the
   live Supabase project (comments, reports). Apply it first.
 - Promotional text can go live without a new version; the rest ships with the
