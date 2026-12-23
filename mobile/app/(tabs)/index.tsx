@@ -19,6 +19,7 @@ import { EmptyState, card } from "@/components/ui";
 import { accentGradient, colors, fonts, TAB_BAR_CLEARANCE } from "@/lib/theme";
 import { epCode, relativeDay } from "@/lib/format";
 import * as repo from "@/lib/repo";
+import { maybeAskForReview } from "@/lib/review";
 import { rescheduleAll } from "@/lib/notifications";
 import { groupWatchNext } from "@/lib/watchNextSections";
 import { syncUpNextWidget } from "@/lib/widget";
@@ -250,6 +251,7 @@ export default function WatchNextScreen() {
             reload();
             // Mirror to the social layer (no-op when signed out).
             void social.recordWatchForEpisode(item.show, item.episode);
+            void maybeAskForReview("milestone");
             // No catch-up prompt here, deliberately: watchNext() selects the
             // MIN unwatched aired episode per show, so by construction there
             // is never an aired gap in front of this one to offer.

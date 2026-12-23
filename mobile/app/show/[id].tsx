@@ -29,6 +29,7 @@ import {
 } from "@/lib/theme";
 import { epCode, fmtDate, relativeDay } from "@/lib/format";
 import * as repo from "@/lib/repo";
+import { maybeAskForReview } from "@/lib/review";
 import * as tvmaze from "@/lib/tvmaze";
 import { rescheduleAll } from "@/lib/notifications";
 import WhereToWatch from "@/components/WhereToWatch";
@@ -158,9 +159,9 @@ export default function ShowScreen() {
    * called from bulkChange: Mark all watched and mark-up-to are library
    * maintenance, not the moment this card is for.
    */
-  const maybeOfferFinish = () => {
+  const maybeOfferFinish = (): boolean => {
     const row = repo.getShowRow(showId);
-    if (!row) return;
+    if (!row) return false;
     const eps = repo.getEpisodes(showId);
     const earned = earnsFinishCard({
       status: row.status,
@@ -169,7 +170,7 @@ export default function ShowScreen() {
       singleEpisodeMark: true,
       spanHours: repo.watchSpanHours(showId),
     });
-    if (!earned) return;
+    if (!earned) return false;
     setShareCard({
       kind: "finished",
       showName: row.name,
@@ -180,6 +181,7 @@ export default function ShowScreen() {
         .reduce((n, e) => n + (e.runtime ?? row.runtime ?? 40), 0),
       rating: row.rating,
     });
+    return true;
   };
 
   // Plain local change (used by archive — no watch state touched).
@@ -254,7 +256,12 @@ export default function ShowScreen() {
     if (!ep) return;
     if (isWatched) {
       void social.recordWatchForEpisode(show, ep);
-      maybeOfferFinish();
+      const finished = maybeOfferFinish();
+      // The finish asks for a rating when its card is closed. Otherwise only
+      // ask when the catch-up question is not about to appear.
+      if (!finished && repo.countUnwatchedBefore(showId, epId) === 0) {
+        void maybeAskForReview("milestone");
+      }
       // bulkChange reconciles the whole show instead of publishing an activity
       // per filled-in episode — nobody wants six feed entries.
       offerCatchUp(showId, epId, () => bulkChange(() => repo.markUpTo(showId, epId)));
@@ -265,7 +272,14 @@ export default function ShowScreen() {
 
   return (
     <>
-      <ShareCardSheet card={shareCard} onClose={() => setShareCard(null)} />
+      <ShareCardSheet
+        card={shareCard}
+        onClose={() => {
+          const wasFinish = shareCard?.kind === "finished";
+          setShareCard(null);
+          if (wasFinish) void maybeAskForReview("finish");
+        }}
+      />
       <Stack.Screen options={{ title: "" }} />
       <Animated.ScrollView
         contentContainerStyle={{ paddingBottom: 48 }}

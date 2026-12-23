@@ -11,6 +11,7 @@ import {
 } from "@expo-google-fonts/space-grotesk";
 import { colors, fonts } from "@/lib/theme";
 import { getDb } from "@/lib/db";
+import { noteFirstSeen } from "@/lib/review";
 import { hasOnboarded, markOnboarded, subscribeOnboarding } from "@/lib/onboarding";
 import { registerBackgroundSync, syncAndReschedule } from "@/lib/sync";
 import { shouldSyncOnResume } from "@/lib/app-events";
@@ -51,6 +52,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     getDb(); // create tables on first launch
+    noteFirstSeen();
     setOnboarded(hasOnboarded());
     const unsubscribeOnboarding = subscribeOnboarding(() => setOnboarded(false));
 

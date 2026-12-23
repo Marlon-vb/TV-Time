@@ -21,6 +21,7 @@ import { card, sectionLabel } from "@/components/ui";
 import { colors, fonts, radius, scrimGradient } from "@/lib/theme";
 import { epCode, fmtDate, fmtTime, relativeDay } from "@/lib/format";
 import * as repo from "@/lib/repo";
+import { maybeAskForReview } from "@/lib/review";
 import { episodeShareMessage } from "@/lib/share";
 import { useFocusData } from "@/lib/useFocusData";
 import StarRating, { ratingLabel } from "@/components/StarRating";
@@ -172,6 +173,10 @@ function EpisodePage({
     reload();
     if (nextWatched) {
       void social.recordWatchForEpisode(show, episode);
+      // Not while the catch-up question is on screen.
+      if (repo.countUnwatchedBefore(show.id, episode.id) === 0) {
+        void maybeAskForReview("milestone");
+      }
       offerCatchUp(show.id, episode.id, () => {
         repo.markUpTo(show.id, episode.id);
         reload();
