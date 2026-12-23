@@ -87,9 +87,9 @@ Finish a series and the app offers a card worth posting. Same for an episode
 that aired hours ago, and for your ranked top ten.
 
 BRINGING A HISTORY WITH YOU
-Import a CSV export from another tracker and years of watching arrive intact —
-watch dates, ratings and all. Export a full backup any time you like, and
-restore it on a new phone.
+Import a CSV export from another tracker and your watched episodes arrive
+with their watch dates. Export a full backup any time you like, and restore
+it on a new phone.
 
 PRIVACY
 Your library is stored on your iPhone, not in an account. The social features

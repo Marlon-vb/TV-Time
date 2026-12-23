@@ -20,8 +20,7 @@ Everything the web app does, natively:
 - **Show pages** with season accordions, episode summaries, mark season /
   mark all, and long-press an episode to mark "watched up to here"
 - **Discover** search over TVmaze's catalog
-- **Profile** stats: time watched, episodes per month, top shows and genres,
-  plus 12 achievements to unlock (Century Club, Binge Lord, Zero Inbox…)
+- **Profile** stats: time watched, episodes per month, top shows and genres
 - **TV Time import**: pick your export zip straight from the Files app
 - **Episode and season notifications**: signed in, the server sends a push
   when a new episode airs and when a new season is announced, a week away, or
