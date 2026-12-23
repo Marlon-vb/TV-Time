@@ -16,6 +16,8 @@ import * as Haptics from "expo-haptics";
 import Bouncy from "@/components/Bouncy";
 import Poster from "@/components/Poster";
 import ScreenHeader from "@/components/ScreenHeader";
+import ProgressPicker from "@/components/ProgressPicker";
+import { shouldAskProgress } from "@/lib/progress-pick";
 import { card, sectionLabel } from "@/components/ui";
 import { colors, fonts, radius, TAB_BAR_CLEARANCE } from "@/lib/theme";
 import * as tvmaze from "@/lib/tvmaze";
@@ -136,6 +138,8 @@ export default function DiscoverScreen() {
     "idle"
   );
   const [busyId, setBusyId] = useState<number | null>(null);
+  // The show just added, when it is worth asking where they are up to.
+  const [askFor, setAskFor] = useState<RemoteShow | null>(null);
   const generation = useRef(0);
   const [recs, setRecs] = useState<Recommendation[]>([]);
   const [recsLoading, setRecsLoading] = useState(true);
@@ -303,6 +307,7 @@ export default function DiscoverScreen() {
             : r
         )
       );
+      if (shouldAskProgress(repo.getEpisodes(show.id))) setAskFor(show);
     } catch {
       // Left unfollowed so the button can be tapped again.
       Alert.alert("Couldn't add this show", "Check your connection and try again.");
@@ -327,6 +332,12 @@ export default function DiscoverScreen() {
   };
 
   return (
+    <>
+    <ProgressPicker
+      showId={askFor?.id ?? null}
+      showName={askFor?.name}
+      onClose={() => setAskFor(null)}
+    />
     <FlatList
       ref={listRef}
       data={results}
@@ -531,6 +542,7 @@ export default function DiscoverScreen() {
         )
       }
     />
+    </>
   );
 }
 
