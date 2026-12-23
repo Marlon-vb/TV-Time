@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localDateIso, monthGrid, shiftMonth } from "../calendar";
+import { localDateIso, localDayOf, monthGrid, shiftMonth } from "../calendar";
 
 describe("monthGrid", () => {
   it("pads July 2026 (starts Wednesday) back to the previous Sunday", () => {
@@ -51,5 +51,18 @@ describe("localDateIso", () => {
   it("uses local fields, zero-padded", () => {
     expect(localDateIso(new Date(2026, 0, 5))).toBe("2026-01-05");
     expect(localDateIso(new Date(2026, 10, 30))).toBe("2026-11-30");
+  });
+});
+
+describe("localDayOf", () => {
+  it("returns a bare date unchanged", () => {
+    expect(localDayOf("2026-12-24")).toBe("2026-12-24");
+  });
+
+  it("uses the phone's clock, not UTC", () => {
+    // 02:00 UTC on the 25th: the 24th in New York, the 25th in Brussels.
+    const stamp = "2026-12-25T02:00:00.000Z";
+    const behindUtcByMoreThanTwoHours = new Date(stamp).getTimezoneOffset() > 120;
+    expect(localDayOf(stamp)).toBe(behindUtcByMoreThanTwoHours ? "2026-12-24" : "2026-12-25");
   });
 });

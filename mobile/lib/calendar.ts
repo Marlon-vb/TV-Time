@@ -39,6 +39,18 @@ export function localDateIso(d: Date): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+/**
+ * The calendar day a stored timestamp falls on for the person holding the
+ * phone. Stamps are stored in UTC, so cutting the first ten characters puts a
+ * 9pm New York episode on tomorrow. A bare date (no time) is already a day and
+ * is returned as is.
+ */
+export function localDayOf(stamp: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(stamp)) return stamp;
+  const t = Date.parse(stamp);
+  return Number.isNaN(t) ? stamp.slice(0, 10) : localDateIso(new Date(t));
+}
+
 /** The full grid for a month: leading/trailing pad days included. */
 export function monthGrid(year: number, month: number): CalendarMonth {
   const first = new Date(year, month, 1);
