@@ -230,7 +230,17 @@ export function setArchived(showId: number, archived: boolean): void {
 
 export async function syncShow(showId: number): Promise<boolean> {
   const result = await tvmaze.getShowWithEpisodes(showId);
-  if (!result) return false;
+  if (!result) {
+    // TVmaze answered 404: the show is gone there (network errors throw
+    // instead). Keep what we have and stamp it, so it is not retried, and
+    // reported as failed, on every launch.
+    getDb().runSync(
+      "UPDATE shows SET last_synced_at = ? WHERE id = ?",
+      nowIso(),
+      showId
+    );
+    return true;
+  }
   const existing = getShowRow(showId);
   const artwork =
     existing?.tmdb_id != null
@@ -240,6 +250,9 @@ export async function syncShow(showId: number): Promise<boolean> {
           backdropUrl: existing.backdrop_url,
         }
       : await tmdb.findShowArtwork(result.show.imdbId, result.show.tvdbId);
+  // Unfollowed while the requests above were in flight: writing now would
+  // bring the show back with a fresh followed_at and none of its history.
+  if (!isFollowed(showId)) return true;
   upsertShow(result.show, artwork);
   upsertEpisodes(showId, result.episodes);
   return true;
