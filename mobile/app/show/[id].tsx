@@ -58,7 +58,8 @@ export default function ShowScreen() {
 
   const [shareCard, setShareCard] = useState<CardData | null>(null);
   const [preview, setPreview] = useState<RemoteShow | null>(null);
-  const [previewFailed, setPreviewFailed] = useState(false);
+  // "missing": TVmaze has no such show. "offline": the request itself failed.
+  const [previewFailed, setPreviewFailed] = useState<"missing" | "offline" | null>(null);
   const [busy, setBusy] = useState(false);
   const followed = data !== null;
 
@@ -66,8 +67,8 @@ export default function ShowScreen() {
     if (data === null && !preview && !previewFailed) {
       void tvmaze
         .getShowWithEpisodes(showId)
-        .then((r) => (r ? setPreview(r.show) : setPreviewFailed(true)))
-        .catch(() => setPreviewFailed(true));
+        .then((r) => (r ? setPreview(r.show) : setPreviewFailed("missing")))
+        .catch(() => setPreviewFailed("offline"));
     }
   }, [data, preview, previewFailed, showId]);
 
@@ -86,8 +87,17 @@ export default function ShowScreen() {
           posterUrl: row.poster_url,
         });
       }
-      await rescheduleAll();
+      if (!row) {
+        Alert.alert("Couldn't add this show", "It is no longer listed on TVmaze.");
+        return;
+      }
+      await rescheduleAll().catch(() => {});
       reload();
+    } catch {
+      Alert.alert(
+        "Couldn't add this show",
+        "Check your connection and try again."
+      );
     } finally {
       setBusy(false);
     }
@@ -193,8 +203,23 @@ export default function ShowScreen() {
   if (!show) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        {previewFailed ? (
+        {previewFailed === "missing" ? (
           <Text style={{ color: colors.muted }}>Show not found.</Text>
+        ) : previewFailed === "offline" ? (
+          <View style={{ alignItems: "center", gap: 12 }}>
+            <Text style={{ color: colors.muted }}>
+              Couldn't load this show. Check your connection.
+            </Text>
+            <Pressable
+              onPress={() => setPreviewFailed(null)}
+              accessibilityRole="button"
+              hitSlop={12}
+            >
+              <Text style={{ color: colors.accent, fontFamily: fonts.displayMedium }}>
+                Try again
+              </Text>
+            </Pressable>
+          </View>
         ) : (
           <ActivityIndicator color={colors.accent} />
         )}

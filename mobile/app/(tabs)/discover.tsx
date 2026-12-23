@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   FlatList,
   ScrollView,
+  Alert,
   Keyboard,
   Pressable,
   Text,
@@ -283,7 +284,8 @@ export default function DiscoverScreen() {
   const follow = async (show: RemoteShow) => {
     setBusyId(show.id);
     try {
-      await repo.followShow(show.id);
+      const row = await repo.followShow(show.id);
+      if (!row) throw new Error("show no longer on TVmaze");
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       // Friends' feeds learn the library grew. Search-result taps only — the
       // import path never passes through here.
@@ -302,7 +304,8 @@ export default function DiscoverScreen() {
         )
       );
     } catch {
-      // leave unfollowed; user can retry
+      // Left unfollowed so the button can be tapped again.
+      Alert.alert("Couldn't add this show", "Check your connection and try again.");
     } finally {
       setBusyId(null);
     }
