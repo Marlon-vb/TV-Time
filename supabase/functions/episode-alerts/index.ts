@@ -44,6 +44,44 @@ const STALE_MS = 12 * 60 * 60 * 1000;
 const EXPO_CHUNK = 100;
 // TVmaze allows about 20 calls per 10 seconds. Stay under that.
 const TVMAZE_GAP_MS = 550;
+// PostgREST returns at most 1000 rows per request, and long `in` lists can
+// overflow the URL. Every list read pages and splits its filter values.
+const PAGE = 1000;
+const IN_CHUNK = 200;
+// Sent markers only matter while the episode is inside the lookback window.
+const SENT_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+type Row = Record<string, unknown>;
+type PageResult = PromiseLike<{ data: Row[] | null; error: { message: string } | null }>;
+
+/** Reads every row, PAGE at a time. The query must have a stable order. */
+async function selectAll(page: (from: number, to: number) => PageResult): Promise<Row[]> {
+  const out: Row[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    const rows = data ?? [];
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}
+
+/** selectAll for an `in` filter, split into IN_CHUNK values per request. */
+async function selectIn<V>(
+  values: V[],
+  page: (chunk: V[], from: number, to: number) => PageResult
+): Promise<Row[]> {
+  const out: Row[] = [];
+  for (let i = 0; i < values.length; i += IN_CHUNK) {
+    const chunk = values.slice(i, i + IN_CHUNK);
+    out.push(...(await selectAll((from, to) => page(chunk, from, to))));
+  }
+  return out;
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
 interface ExpoPushTicket {
   status: "ok" | "error";
@@ -163,12 +201,21 @@ async function replaceShowEpisodes(
   showId: number,
   rows: EpisodeRow[]
 ): Promise<void> {
-  const { error: cleared } = await db.from("tracked_episodes").delete().eq("show_id", showId);
-  if (cleared) throw new Error(cleared.message);
-  if (rows.length > 0) {
-    const { error } = await db.from("tracked_episodes").insert(rows);
+  // Write the new list first, then drop rows this fetch did not return. A
+  // failure halfway leaves the old dates in place instead of an empty show.
+  const stamp = rows[0]?.fetched_at ?? new Date().toISOString();
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await db
+      .from("tracked_episodes")
+      .upsert(rows.slice(i, i + 500), { onConflict: "show_id,season,episode" });
     if (error) throw new Error(error.message);
   }
+  const { error: cleared } = await db
+    .from("tracked_episodes")
+    .delete()
+    .eq("show_id", showId)
+    .lt("fetched_at", stamp);
+  if (cleared) throw new Error(cleared.message);
   const { error: stamped } = await db.from("show_schedule_fetches").upsert({
     show_id: showId,
     fetched_at: new Date().toISOString(),
@@ -303,6 +350,25 @@ async function releaseSeasons(db: SupabaseClient, sends: SeasonAlertSend[]): Pro
   });
 }
 
+async function deleteTokens(db: SupabaseClient, dead: string[]): Promise<void> {
+  const unique = [...new Set(dead)];
+  for (let i = 0; i < unique.length; i += IN_CHUNK) {
+    await db.from("push_tokens").delete().in("token", unique.slice(i, i + IN_CHUNK));
+  }
+}
+
+function readTokens(db: SupabaseClient, userIds: string[]): Promise<Row[]> {
+  return selectIn(userIds, (chunk, from, to) =>
+    db
+      .from("push_tokens")
+      .select("user_id, token")
+      .in("user_id", chunk)
+      .order("user_id")
+      .order("token")
+      .range(from, to)
+  );
+}
+
 /**
  * Season pushes for the shows this run already loaded. A missing table or
  * column is reported and swallowed so episode alerts still go out before
@@ -318,33 +384,48 @@ async function deliverSeasonAlerts(
   const userIds = [...new Set(shows.map((show) => show.userId))];
   const showIds = [...new Set(shows.map((show) => show.showId))];
 
-  const { data: prefRows, error: prefErr } = await db
-    .from("notification_prefs")
-    .select(
-      "user_id, season_announced, season_announced_at, season_week, season_premiere, season_premiere_at"
-    )
-    .in("user_id", userIds);
-  if (prefErr) return { skipped: prefErr.message };
+  let prefRows: Row[];
+  let syncRows: Row[];
+  let storedRows: Row[];
+  try {
+    prefRows = await selectIn(userIds, (chunk, from, to) =>
+      db
+        .from("notification_prefs")
+        .select(
+          "user_id, season_announced, season_announced_at, season_week, season_premiere, season_premiere_at"
+        )
+        .in("user_id", chunk)
+        .order("user_id")
+        .range(from, to)
+    );
+    syncRows = await selectIn(showIds, (chunk, from, to) =>
+      db
+        .from("show_season_sync")
+        .select("show_id, seasons_fetched_at")
+        .in("show_id", chunk)
+        .order("show_id")
+        .range(from, to)
+    );
+    storedRows = await selectIn(showIds, (chunk, from, to) =>
+      db
+        .from("show_seasons")
+        .select("show_id, season, premiere_at, first_seen_at, baseline")
+        .in("show_id", chunk)
+        .order("show_id")
+        .order("season")
+        .range(from, to)
+    );
+  } catch (err) {
+    return { skipped: errorText(err) };
+  }
 
-  const prefs = new Map((prefRows ?? []).map((row) => [row.user_id as string, row]));
-
-  const { data: syncRows, error: syncErr } = await db
-    .from("show_season_sync")
-    .select("show_id, seasons_fetched_at")
-    .in("show_id", showIds);
-  if (syncErr) return { skipped: syncErr.message };
+  const prefs = new Map(prefRows.map((row) => [row.user_id as string, row]));
   const fetchedBefore = new Set(
-    (syncRows ?? [])
+    syncRows
       .filter((row) => row.seasons_fetched_at)
       .map((row) => row.show_id as number)
   );
-
-  const { data: storedRows, error: storedErr } = await db
-    .from("show_seasons")
-    .select("show_id, season, premiere_at, first_seen_at, baseline")
-    .in("show_id", showIds);
-  if (storedErr) return { skipped: storedErr.message };
-  const existing: SeasonSnapshot[] = (storedRows ?? []).map((row) => ({
+  const existing: SeasonSnapshot[] = storedRows.map((row) => ({
     showId: row.show_id as number,
     season: row.season as number,
     premiereAt: (row.premiere_at as string | null) ?? null,
@@ -355,13 +436,22 @@ async function deliverSeasonAlerts(
   const needsEpisodes = showIds.some((id) => !freshSeasons.has(id));
   const episodePremieres = new Map<number, { season: number; airstamp: string }[]>();
   if (needsEpisodes) {
-    const { data, error } = await db
-      .from("tracked_episodes")
-      .select("show_id, season, airstamp")
-      .in("show_id", showIds)
-      .eq("episode", 1);
-    if (error) return { skipped: error.message };
-    for (const row of data ?? []) {
+    let data: Row[];
+    try {
+      data = await selectIn(showIds, (chunk, from, to) =>
+        db
+          .from("tracked_episodes")
+          .select("show_id, season, airstamp")
+          .in("show_id", chunk)
+          .eq("episode", 1)
+          .order("show_id")
+          .order("season")
+          .range(from, to)
+      );
+    } catch (err) {
+      return { skipped: errorText(err) };
+    }
+    for (const row of data) {
       const showId = row.show_id as number;
       const list = episodePremieres.get(showId) ?? [];
       list.push({ season: row.season as number, airstamp: row.airstamp as string });
@@ -443,12 +533,21 @@ async function deliverSeasonAlerts(
 
   let already: { user_id: string; show_id: number; season: number; kind: SeasonAlertKind }[] = [];
   if (showIds.length > 0) {
-    const { data: sentRows, error: sentErr } = await db
-      .from("season_alerts_sent")
-      .select("user_id, show_id, season, kind")
-      .in("show_id", showIds);
-    if (sentErr) return { skipped: sentErr.message, upserts: merged.upserts.length };
-    already = (sentRows ?? []) as typeof already;
+    try {
+      already = (await selectIn(showIds, (chunk, from, to) =>
+        db
+          .from("season_alerts_sent")
+          .select("user_id, show_id, season, kind")
+          .in("show_id", chunk)
+          .order("show_id")
+          .order("user_id")
+          .order("season")
+          .order("kind")
+          .range(from, to)
+      )) as unknown as typeof already;
+    } catch (err) {
+      return { skipped: errorText(err), upserts: merged.upserts.length };
+    }
   }
 
   const due = seasonAlertsDue(
@@ -467,13 +566,14 @@ async function deliverSeasonAlerts(
   }
 
   const dueUserIds = [...new Set(due.map((send) => send.userId))];
-  const { data: tokenRows, error: tokenErr } = await db
-    .from("push_tokens")
-    .select("user_id, token")
-    .in("user_id", dueUserIds);
-  if (tokenErr) return { skipped: tokenErr.message, due: due.length };
+  let tokenRows: Row[];
+  try {
+    tokenRows = await readTokens(db, dueUserIds);
+  } catch (err) {
+    return { skipped: errorText(err), due: due.length };
+  }
   const tokensByUser = tokensByUserFrom(
-    (tokenRows ?? []) as { user_id: string; token: string }[]
+    tokenRows as unknown as { user_id: string; token: string }[]
   );
   const deliverable = due.filter((send) => (tokensByUser.get(send.userId) ?? []).length > 0);
   if (deliverable.length === 0) {
@@ -540,7 +640,7 @@ async function deliverSeasonAlerts(
   await flush();
 
   if (dead.length > 0) {
-    await db.from("push_tokens").delete().in("token", [...new Set(dead)]);
+    await deleteTokens(db, dead);
   }
 
   const counts = { announced: 0, week: 0, premiere: 0 };
@@ -610,22 +710,48 @@ Deno.serve(async (req) => {
     // Never block alerts on file cleanup. The queue is retried next run.
   }
 
-  const { data: prefs, error: prefErr } = await db
-    .from("notification_prefs")
-    .select("user_id, enabled_at")
-    .eq("episode_alerts", true);
-  if (prefErr) return json({ error: prefErr.message }, 500);
-  if (!prefs || prefs.length === 0) return json({ sent: 0, refreshed: 0 });
+  try {
+    // Markers older than the lookback can never block a send again.
+    await db
+      .from("episode_alerts_sent")
+      .delete()
+      .lt("sent_at", new Date(Date.now() - SENT_KEEP_MS).toISOString());
+  } catch {
+    // Pruning is housekeeping only.
+  }
+
+  let prefs: Row[];
+  try {
+    prefs = await selectAll((from, to) =>
+      db
+        .from("notification_prefs")
+        .select("user_id, enabled_at")
+        .eq("episode_alerts", true)
+        .order("user_id")
+        .range(from, to)
+    );
+  } catch (err) {
+    return json({ error: errorText(err) }, 500);
+  }
+  if (prefs.length === 0) return json({ sent: 0, refreshed: 0 });
 
   const enabledAt = new Map(prefs.map((p) => [p.user_id as string, p.enabled_at as string]));
   const userIds = [...enabledAt.keys()];
 
-  const { data: tracked, error: trackErr } = await db
-    .from("tracked_shows")
-    .select("user_id, show_id, name, tracked_at")
-    .in("user_id", userIds);
-  if (trackErr) return json({ error: trackErr.message }, 500);
-  const shows = tracked ?? [];
+  let shows: Row[];
+  try {
+    shows = await selectIn(userIds, (chunk, from, to) =>
+      db
+        .from("tracked_shows")
+        .select("user_id, show_id, name, tracked_at")
+        .in("user_id", chunk)
+        .order("user_id")
+        .order("show_id")
+        .range(from, to)
+    );
+  } catch (err) {
+    return json({ error: errorText(err) }, 500);
+  }
   if (shows.length === 0) return json({ sent: 0, refreshed: 0 });
 
   const trackedShows: TrackedShow[] = shows.map((show) => ({
@@ -646,12 +772,21 @@ Deno.serve(async (req) => {
   };
 
   const showIds = [...new Set(shows.map((s) => s.show_id as number))];
-  const { data: fetches } = await db
-    .from("show_schedule_fetches")
-    .select("show_id, fetched_at")
-    .in("show_id", showIds);
+  let fetches: Row[] = [];
+  try {
+    fetches = await selectIn(showIds, (chunk, from, to) =>
+      db
+        .from("show_schedule_fetches")
+        .select("show_id, fetched_at")
+        .in("show_id", chunk)
+        .order("show_id")
+        .range(from, to)
+    );
+  } catch {
+    // Unknown fetch times count as stale; REFRESH_CAP still bounds the work.
+  }
   const fetchedAt = new Map(
-    (fetches ?? []).map((f) => [f.show_id as number, Date.parse(f.fetched_at as string)])
+    fetches.map((f) => [f.show_id as number, Date.parse(f.fetched_at as string)])
   );
   const staleBefore = Date.now() - STALE_MS;
   const stale = showIds
@@ -676,25 +811,49 @@ Deno.serve(async (req) => {
 
   const now = new Date();
   const since = new Date(now.getTime() - ALERT_LOOKBACK_MS).toISOString();
-  const { data: aired, error: airedErr } = await db
-    .from("tracked_episodes")
-    .select("show_id, season, episode, name, airstamp")
-    .gte("airstamp", since)
-    .lte("airstamp", now.toISOString());
-  if (airedErr) return finish({ error: airedErr.message, refreshed }, 500);
+  let aired: Row[];
+  try {
+    aired = await selectAll((from, to) =>
+      db
+        .from("tracked_episodes")
+        .select("show_id, season, episode, name, airstamp")
+        .gte("airstamp", since)
+        .lte("airstamp", now.toISOString())
+        .order("show_id")
+        .order("season")
+        .order("episode")
+        .range(from, to)
+    );
+  } catch (err) {
+    return finish({ error: errorText(err), refreshed }, 500);
+  }
 
-  const airedShows = [...new Set((aired ?? []).map((e) => e.show_id as number))];
+  const airedShows = [...new Set(aired.map((e) => e.show_id as number))];
   let already: { user_id: string; show_id: number; season: number; episode: number }[] = [];
   if (airedShows.length > 0) {
-    const { data: sentRows } = await db
-      .from("episode_alerts_sent")
-      .select("user_id, show_id, season, episode")
-      .in("show_id", airedShows);
-    already = sentRows ?? [];
+    // A marker is written after its episode airs, so anything sent before
+    // the lookback (less a day of slack) cannot match an episode in it.
+    const sentSince = new Date(now.getTime() - ALERT_LOOKBACK_MS - 86_400_000).toISOString();
+    try {
+      already = (await selectIn(airedShows, (chunk, from, to) =>
+        db
+          .from("episode_alerts_sent")
+          .select("user_id, show_id, season, episode")
+          .in("show_id", chunk)
+          .gte("sent_at", sentSince)
+          .order("show_id")
+          .order("user_id")
+          .order("season")
+          .order("episode")
+          .range(from, to)
+      )) as unknown as typeof already;
+    } catch {
+      // The claim step still blocks repeats, so carry on without markers.
+    }
   }
 
   const due = alertsDue(
-    (aired ?? []).map((e) => ({
+    aired.map((e) => ({
       showId: e.show_id as number,
       season: e.season as number,
       episode: e.episode as number,
@@ -719,13 +878,14 @@ Deno.serve(async (req) => {
   if (due.length === 0) return finish({ sent: 0, refreshed, due: 0 });
 
   const dueUserIds = [...new Set(due.map((s) => s.userId))];
-  const { data: tokenRows, error: tokenErr } = await db
-    .from("push_tokens")
-    .select("user_id, token")
-    .in("user_id", dueUserIds);
-  if (tokenErr) return finish({ error: tokenErr.message, refreshed }, 500);
+  let tokenRows: Row[];
+  try {
+    tokenRows = await readTokens(db, dueUserIds);
+  } catch (err) {
+    return finish({ error: errorText(err), refreshed }, 500);
+  }
   const tokensByUser = new Map<string, string[]>();
-  for (const row of tokenRows ?? []) {
+  for (const row of tokenRows) {
     const token = row.token as string;
     if (!token.startsWith("ExponentPushToken")) continue;
     const list = tokensByUser.get(row.user_id as string) ?? [];
@@ -778,7 +938,7 @@ Deno.serve(async (req) => {
   await flush();
 
   if (dead.length > 0) {
-    await db.from("push_tokens").delete().in("token", [...new Set(dead)]);
+    await deleteTokens(db, dead);
   }
 
   return finish({
