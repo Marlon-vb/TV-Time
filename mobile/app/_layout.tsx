@@ -16,6 +16,11 @@ import { registerBackgroundSync, syncAndReschedule } from "@/lib/sync";
 import { shouldSyncOnResume } from "@/lib/app-events";
 import { AuthProvider } from "@/lib/social/auth";
 import Onboarding from "@/components/Onboarding";
+import CrashScreen from "@/components/CrashScreen";
+
+// A render error anywhere below shows a recovery screen instead of closing
+// the app.
+export const ErrorBoundary = CrashScreen;
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
