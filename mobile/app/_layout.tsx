@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AppState } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as Notifications from "expo-notifications";
@@ -10,10 +11,17 @@ import {
 } from "@expo-google-fonts/space-grotesk";
 import { colors, fonts } from "@/lib/theme";
 import { getDb } from "@/lib/db";
+import { noteFirstSeen } from "@/lib/review";
 import { hasOnboarded, markOnboarded, subscribeOnboarding } from "@/lib/onboarding";
 import { registerBackgroundSync, syncAndReschedule } from "@/lib/sync";
+import { shouldSyncOnResume } from "@/lib/app-events";
 import { AuthProvider } from "@/lib/social/auth";
 import Onboarding from "@/components/Onboarding";
+import CrashScreen from "@/components/CrashScreen";
+
+// A render error anywhere below shows a recovery screen instead of closing
+// the app.
+export const ErrorBoundary = CrashScreen;
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -44,6 +52,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     getDb(); // create tables on first launch
+    noteFirstSeen();
     setOnboarded(hasOnboarded());
     const unsubscribeOnboarding = subscribeOnboarding(() => setOnboarded(false));
 
@@ -52,6 +61,27 @@ export default function RootLayout() {
       void syncAndReschedule().catch(() => {});
     }, 1500);
     void registerBackgroundSync();
+
+    // Coming back after a while (the next morning, say): refresh air dates
+    // and the schedule again. Launch-only sync left yesterday's Watch Next.
+    let backgroundedAt: number | null = null;
+    let resumeSyncing = false;
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "background") {
+        backgroundedAt = Date.now();
+        return;
+      }
+      if (state !== "active" || backgroundedAt === null) return;
+      const away = Date.now() - backgroundedAt;
+      backgroundedAt = null;
+      if (resumeSyncing || !shouldSyncOnResume(away)) return;
+      resumeSyncing = true;
+      void syncAndReschedule({ limit: 40 })
+        .catch(() => {})
+        .finally(() => {
+          resumeSyncing = false;
+        });
+    });
 
     // Tapping a notification deep-links to the show it's about.
     const handleTap = (response: Notifications.NotificationResponse | null) => {
@@ -71,6 +101,7 @@ export default function RootLayout() {
     return () => {
       clearTimeout(timer);
       sub.remove();
+      appState.remove();
       unsubscribeOnboarding();
     };
   }, []);

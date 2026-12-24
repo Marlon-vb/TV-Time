@@ -12,7 +12,7 @@ import type { Session } from "@supabase/supabase-js";
 import { getSetting, setSetting } from "@/lib/db";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { PENDING_AVATAR_KEY } from "@/components/OnboardingSetup";
-import { registerForSocial } from "./api";
+import { registerForSocial, unregisterPushToken } from "./api";
 import { reconcileIfStale } from "./mirror";
 import { resetCommentRate } from "./moderation";
 import { rescheduleAll } from "../notifications";
@@ -138,6 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    await unregisterPushToken();
     await supabase.auth.signOut();
     setProfile(null);
     // The rate window is module state, not per-account: on a shared device the

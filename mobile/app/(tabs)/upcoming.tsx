@@ -15,7 +15,14 @@ import ScreenHeader from "@/components/ScreenHeader";
 import { EmptyState, card } from "@/components/ui";
 import { colors, fonts, radius, TAB_BAR_CLEARANCE } from "@/lib/theme";
 import { epCode, fmtDate, fmtTime, relativeDay } from "@/lib/format";
-import { localDateIso, monthGrid, shiftMonth } from "@/lib/calendar";
+import {
+  firstDayOfWeek,
+  localDateIso,
+  localDayOf,
+  monthGrid,
+  shiftMonth,
+  weekdayLetters,
+} from "@/lib/calendar";
 import * as repo from "@/lib/repo";
 import { useFocusData } from "@/lib/useFocusData";
 import { useTabTop } from "@/lib/useTabTop";
@@ -35,7 +42,7 @@ export default function UpcomingScreen() {
     const items = repo.upcoming();
     const sections: DaySection[] = [];
     for (const item of items) {
-      const day = item.episode.airstamp!.slice(0, 10);
+      const day = localDayOf(item.episode.airstamp!);
       const label = relativeDay(day + "T12:00:00");
       const date = fmtDate(day + "T12:00:00");
       const last = sections[sections.length - 1];
@@ -313,7 +320,9 @@ function ViewToggle({
 
 /* ---------------------------------------------------------------- calendar */
 
-const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+// Read once: the region on the phone decides Sunday or Monday weeks.
+const FIRST_DAY = firstDayOfWeek();
+const WEEKDAYS = weekdayLetters(FIRST_DAY);
 
 function CalendarView({
   sections,
@@ -330,12 +339,12 @@ function CalendarView({
   const [selected, setSelected] = useState<string | null>(null);
 
   // Day → episodes airing that day (keyed like the list view: the date part
-  // of the airstamp).
+  // of the airstamp, on the phone's own clock).
   const byDay = useMemo(() => {
     const map = new Map<string, UpcomingItem[]>();
     for (const section of sections) {
       for (const item of section.data) {
-        const day = item.episode.airstamp!.slice(0, 10);
+        const day = localDayOf(item.episode.airstamp!);
         const list = map.get(day);
         if (list) list.push(item);
         else map.set(day, [item]);
@@ -344,7 +353,7 @@ function CalendarView({
     return map;
   }, [sections]);
 
-  const grid = monthGrid(cursor.year, cursor.month);
+  const grid = monthGrid(cursor.year, cursor.month, FIRST_DAY);
   const selectedItems = selected ? (byDay.get(selected) ?? []) : [];
 
   return (

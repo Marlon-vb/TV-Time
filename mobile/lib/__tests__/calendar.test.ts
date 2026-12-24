@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { localDateIso, monthGrid, shiftMonth } from "../calendar";
+import {
+  firstDayOfWeek,
+  localDateIso,
+  localDayOf,
+  monthGrid,
+  shiftMonth,
+  weekdayLetters,
+} from "../calendar";
 
 describe("monthGrid", () => {
   it("pads July 2026 (starts Wednesday) back to the previous Sunday", () => {
@@ -51,5 +58,45 @@ describe("localDateIso", () => {
   it("uses local fields, zero-padded", () => {
     expect(localDateIso(new Date(2026, 0, 5))).toBe("2026-01-05");
     expect(localDateIso(new Date(2026, 10, 30))).toBe("2026-11-30");
+  });
+});
+
+describe("localDayOf", () => {
+  it("returns a bare date unchanged", () => {
+    expect(localDayOf("2026-12-24")).toBe("2026-12-24");
+  });
+
+  it("uses the phone's clock, not UTC", () => {
+    // 02:00 UTC on the 25th: the 24th in New York, the 25th in Brussels.
+    const stamp = "2026-12-25T02:00:00.000Z";
+    const behindUtcByMoreThanTwoHours = new Date(stamp).getTimezoneOffset() > 120;
+    expect(localDayOf(stamp)).toBe(behindUtcByMoreThanTwoHours ? "2026-12-24" : "2026-12-25");
+  });
+});
+
+describe("week start", () => {
+  it("starts Monday grids on the Monday before the 1st", () => {
+    // July 1 2026 is a Wednesday; the Monday before is June 29.
+    const grid = monthGrid(2026, 6, 1);
+    expect(grid.weeks[0][0].iso).toBe("2026-06-29");
+    expect(grid.weeks[0][2].iso).toBe("2026-07-01");
+    for (let month = 0; month < 12; month++) {
+      const g = monthGrid(2026, month, 1);
+      expect(g.weeks.flat().filter((d) => d.inMonth).length).toBe(
+        new Date(2026, month + 1, 0).getDate()
+      );
+    }
+  });
+
+  it("picks the first day from the region", () => {
+    expect(firstDayOfWeek("en-US")).toBe(0);
+    expect(firstDayOfWeek("nl-BE")).toBe(1);
+    expect(firstDayOfWeek("en-GB")).toBe(1);
+    expect(firstDayOfWeek("ar-EG")).toBe(6);
+  });
+
+  it("rotates the weekday letters", () => {
+    expect(weekdayLetters(0).join("")).toBe("SMTWTFS");
+    expect(weekdayLetters(1).join("")).toBe("MTWTFSS");
   });
 });

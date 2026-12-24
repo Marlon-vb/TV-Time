@@ -14,11 +14,14 @@ export default function CheckButton({
   onToggle,
   size = 44,
   disabled = false,
+  label,
 }: {
   checked: boolean;
   onToggle: (next: boolean) => void;
   size?: number;
   disabled?: boolean;
+  /** What is being marked, read by VoiceOver: "Severance, season 2, episode 5". */
+  label?: string;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
 
@@ -48,7 +51,13 @@ export default function CheckButton({
       hitSlop={8}
       accessibilityRole="checkbox"
       accessibilityState={{ checked, disabled }}
-      accessibilityLabel={checked ? "Watched" : "Mark as watched"}
+      accessibilityLabel={
+        label
+          ? `${checked ? "Watched" : "Mark as watched"}: ${label}`
+          : checked
+            ? "Watched"
+            : "Mark as watched"
+      }
     >
       <Animated.View
         style={{

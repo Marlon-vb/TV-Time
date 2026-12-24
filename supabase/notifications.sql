@@ -54,6 +54,64 @@ end $$;
 revoke all on function public.notify_push(uuid, text, text, text)
   from public, anon, authenticated;
 
+-- ------------------------------------------------------------ guard rails
+-- One push per recipient per key per window. Re-following, re-liking and a
+-- busy comment thread would otherwise send the same news again and again.
+create table if not exists public.push_cooldowns (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  key text not null,
+  sent_at timestamptz not null default now(),
+  primary key (user_id, key)
+);
+alter table public.push_cooldowns enable row level security;
+revoke all on public.push_cooldowns from anon, authenticated;
+
+-- True when this push may go out now, and records that it did.
+create or replace function public.push_cooldown_ok(
+  p_user_id uuid, p_key text, p_window interval
+)
+returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  claimed int;
+begin
+  insert into public.push_cooldowns as pc (user_id, key, sent_at)
+  values (p_user_id, p_key, now())
+  on conflict (user_id, key) do update set sent_at = now()
+    where pc.sent_at < now() - p_window;
+  get diagnostics claimed = row_count;
+  return claimed > 0;
+end $$;
+revoke all on function public.push_cooldown_ok(uuid, text, interval)
+  from public, anon, authenticated;
+
+-- The show name to put in a push to p_user_id. Their own tracked copy first
+-- (it came from their phone), else the name most people's activities agree
+-- on, so one stranger's say-so only counts when nobody else has a say.
+create or replace function public.trusted_show_name(p_show_id integer, p_user_id uuid)
+returns text
+language plpgsql stable security definer set search_path = public as $$
+declare
+  result text;
+begin
+  begin
+    select t.name into result from public.tracked_shows t
+     where t.user_id = p_user_id and t.show_id = p_show_id;
+  exception when undefined_table then
+    result := null; -- alerts-and-watch.sql not run on this project
+  end;
+  if result is null then
+    select a.show_name into result from public.activities a
+     where a.show_id = p_show_id and a.show_name is not null
+     group by a.show_name
+     order by count(distinct a.user_id) desc, max(a.created_at) desc
+     limit 1;
+  end if;
+  return result;
+end $$;
+revoke all on function public.trusted_show_name(integer, uuid)
+  from public, anon, authenticated;
+
 -- ------------------------------------------------------------- followers
 create or replace function public.handle_notify_follow()
 returns trigger
@@ -63,7 +121,10 @@ declare
 begin
   select username, display_name into f
   from public.profiles where id = new.follower_id;
-  if found then
+  -- Unfollow and follow again: tell them once a day, not every time.
+  if found and public.push_cooldown_ok(
+    new.followee_id, 'follow:' || new.follower_id, interval '1 day'
+  ) then
     perform public.notify_push(
       new.followee_id,
       'New follower',
@@ -105,9 +166,13 @@ begin
   select username, display_name into voter
   from public.profiles where id = new.user_id;
   if not found then return new; end if;
-  -- Comments don't carry the show name; borrow it from any feed activity.
-  select show_name into show from public.activities
-  where show_id = c.show_id and show_name is not null limit 1;
+  -- Unlike and like again: one push per liker per comment per day.
+  if not public.push_cooldown_ok(
+    c.user_id, 'upvote:' || new.comment_id || ':' || new.user_id, interval '1 day'
+  ) then
+    return new;
+  end if;
+  show := public.trusted_show_name(c.show_id, c.user_id);
   perform public.notify_push(
     c.user_id,
     'Your comment got a like',
@@ -137,10 +202,9 @@ begin
   select username, display_name into author
   from public.profiles where id = new.user_id;
   if not found then return new; end if;
-  select show_name into show from public.activities
-  where show_id = new.show_id and show_name is not null limit 1;
   for r in
-    select distinct c.user_id
+    -- The 50 people who commented here most recently, not everyone ever.
+    select c.user_id
     from public.comments c
     where c.show_id = new.show_id
       and c.season = new.season
@@ -151,7 +215,17 @@ begin
         where (b.blocker_id = c.user_id and b.blocked_id = new.user_id)
            or (b.blocker_id = new.user_id and b.blocked_id = c.user_id)
       )
+    group by c.user_id
+    order by max(c.created_at) desc
+    limit 50
   loop
+    -- A busy thread pings each person at most once an hour.
+    continue when not public.push_cooldown_ok(
+      r.user_id,
+      'comment:' || new.show_id || ':' || new.season || ':' || new.episode,
+      interval '1 hour'
+    );
+    show := public.trusted_show_name(new.show_id, r.user_id);
     perform public.notify_push(
       r.user_id,
       'New comment',

@@ -26,11 +26,12 @@
 //          supabase secrets set TENOR_KEY=<key>   # optional, preferred if set
 // Table:   run ../../gifs.sql once
 //
-// JWT verification is left ON (the default), so only signed-in users can call
-// it — this is not an open proxy. The service-role key used for the cache is
+// JWT verification is left ON (the default), but the public anon key passes
+// that too, so the handler also checks for a real signed-in user. The service-role key used for the cache is
 // injected by Supabase and never leaves their servers.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { signedInUserId } from "../_shared/auth.ts";
 
 /** Kept short: caching third-party content for long is a licensing question,
  *  and even an hour removes almost all of the fan-out. */
@@ -135,6 +136,9 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
   );
+  if (!(await signedInUserId(req, db))) {
+    return json({ error: "sign in required" }, 401);
+  }
 
   const ttl = q ? SEARCH_TTL_MS : TRENDING_TTL_MS;
   const { data: cached } = await db

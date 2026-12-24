@@ -5,7 +5,7 @@ import CheckButton from "@/components/CheckButton";
 import Poster from "@/components/Poster";
 import { card } from "@/components/ui";
 import { colors, fonts } from "@/lib/theme";
-import { epCode, relativeDay } from "@/lib/format";
+import { epCode, relativeDay, spokenEpisode } from "@/lib/format";
 import type { HistoryEntry } from "@/lib/repo";
 
 /** Enough to undo a mis-tap or a session's worth of watching, not a second
@@ -149,7 +149,17 @@ function WatchedCard({
           Watched {relativeDay(entry.watched_at)}
         </Text>
       </View>
-      <CheckButton checked onToggle={onUnwatch} size={46} />
+      <CheckButton
+        checked
+        onToggle={onUnwatch}
+        size={46}
+        label={spokenEpisode({
+          show: entry.show_name,
+          season: entry.season,
+          number: entry.number,
+          name: entry.episode_name,
+        })}
+      />
     </Bouncy>
   );
 }

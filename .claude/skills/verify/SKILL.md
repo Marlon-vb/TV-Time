@@ -16,7 +16,8 @@ EXPO_NO_TELEMETRY=1 npx expo export --platform ios   # Metro bundle must succeed
 ```
 
 A change is only claimable as verified if all three pass; on-device behavior
-must be confirmed by the user via Expo Go (report that honestly).
+must be confirmed by the user on a TestFlight or Xcode build (report that
+honestly). Expo Go is not used.
 
 ## Environment gotchas
 
@@ -24,11 +25,6 @@ must be confirmed by the user via Expo Go (report that honestly).
   SDK-compatible versions from `node_modules/expo/bundledNativeModules.json`
   (or `npm pack expo@<ver>` and read it) and install with plain npm.
   `mobile/.npmrc` already sets legacy-peer-deps.
-- **Expo Go on the user's phone runs SDK 54** (as of 2026-07). The project's
-  SDK must match exactly — if the user reports an incompatibility error, ask
-  for the SDK number shown in Expo Go and repin using the canonical template:
-  `npx create-expo-app tmp --template blank-typescript@sdk-NN --no-install`
-  for react/react-native pins + bundledNativeModules.json for expo-* pins.
 - SDK API ground truth is the installed `.d.ts` files, not memory — check
   them before using expo-* modules (see mobile/AGENTS.md).
 - The user pulls with:

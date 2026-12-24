@@ -18,6 +18,7 @@ import { colors, fonts, radius } from "@/lib/theme";
 import { epCode, fmtDate, relativeDay } from "@/lib/format";
 import { ratingLabel } from "@/components/StarRating";
 import * as repo from "@/lib/repo";
+import { localDayOf } from "@/lib/calendar";
 import type { HistoryEntry } from "@/lib/repo";
 
 const PAGE = 100;
@@ -49,7 +50,7 @@ export default function HistoryScreen() {
   const sections = useMemo(() => {
     const out: DaySection[] = [];
     for (const entry of entries) {
-      const day = entry.watched_at.slice(0, 10);
+      const day = localDayOf(entry.watched_at);
       const title = relativeDay(day + "T12:00:00");
       const last = out[out.length - 1];
       if (last && last.title === title) last.data.push(entry);

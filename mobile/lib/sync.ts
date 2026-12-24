@@ -3,6 +3,7 @@ import * as TaskManager from "expo-task-manager";
 import * as repo from "./repo";
 import { rescheduleAll } from "./notifications";
 import { syncUpNextWidget } from "./widget";
+import { emitDataChanged } from "./app-events";
 
 /**
  * Keeping air dates fresh: a full pass refreshes stale shows from TVmaze and
@@ -25,6 +26,7 @@ export async function syncAndReschedule(opts?: {
   await repo.backfillFavoriteArtwork().catch(() => 0);
   await rescheduleAll();
   syncUpNextWidget();
+  if (result.synced > 0) emitDataChanged();
   return result;
 }
 

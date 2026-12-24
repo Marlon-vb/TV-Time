@@ -27,6 +27,8 @@ export interface BackupShow {
   rating: number | null;
   review: string | null;
   favorited_at: string | null;
+  // Position in the hand-arranged favourites. Optional: older backups lack it.
+  favorite_rank?: number | null;
   episodes: BackupEpisode[];
 }
 
@@ -42,6 +44,7 @@ export interface BackupMovie {
   watched_at: string | null;
   rating: number | null;
   favorited_at: string | null;
+  favorite_rank?: number | null;
 }
 
 export interface BackupFile {
@@ -63,8 +66,9 @@ export function buildBackup(now: Date = new Date()): BackupFile {
     rating: number | null;
     review: string | null;
     favorited_at: string | null;
+    favorite_rank: number | null;
   }>(
-    "SELECT id, name, archived, rating, review, favorited_at FROM shows ORDER BY name"
+    "SELECT id, name, archived, rating, review, favorited_at, favorite_rank FROM shows ORDER BY name"
   );
   return {
     app: "tv-time",
@@ -83,7 +87,7 @@ export function buildBackup(now: Date = new Date()): BackupFile {
     })),
     movies: db.getAllSync<BackupMovie>(
       `SELECT id, title, year, poster_url, genre, runtime, overview,
-              release_date, watched_at, rating, favorited_at
+              release_date, watched_at, rating, favorited_at, favorite_rank
        FROM movies ORDER BY title`
     ),
   };
@@ -173,12 +177,14 @@ export async function restoreBackup(
           `UPDATE shows SET archived = ?,
              rating = COALESCE(rating, ?),
              review = COALESCE(review, ?),
-             favorited_at = COALESCE(favorited_at, ?)
+             favorited_at = COALESCE(favorited_at, ?),
+             favorite_rank = COALESCE(favorite_rank, ?)
            WHERE id = ?`,
           show.archived ?? 0,
           show.rating ?? null,
           show.review ?? null,
           show.favorited_at ?? null,
+          show.favorite_rank ?? null,
           show.id
         );
       });
@@ -195,12 +201,13 @@ export async function restoreBackup(
       db.runSync(
         `INSERT INTO movies (id, title, year, poster_url, genre, runtime,
                              overview, release_date, added_at, watched_at,
-                             rating, favorited_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                             rating, favorited_at, favorite_rank)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            watched_at = COALESCE(movies.watched_at, excluded.watched_at),
            rating = COALESCE(movies.rating, excluded.rating),
-           favorited_at = COALESCE(movies.favorited_at, excluded.favorited_at)`,
+           favorited_at = COALESCE(movies.favorited_at, excluded.favorited_at),
+           favorite_rank = COALESCE(movies.favorite_rank, excluded.favorite_rank)`,
         m.id,
         m.title,
         m.year,
@@ -212,7 +219,8 @@ export async function restoreBackup(
         backup.exported_at,
         m.watched_at,
         m.rating,
-        m.favorited_at ?? null
+        m.favorited_at ?? null,
+        m.favorite_rank ?? null
       );
       restoredMovies++;
     } catch {

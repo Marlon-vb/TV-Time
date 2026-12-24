@@ -1,4 +1,5 @@
 import type { RemoteEpisode, RemoteShow } from "./types";
+import { localDateIso } from "./calendar";
 
 /** TVmaze client (https://www.tvmaze.com/api). Free, no API key. */
 
@@ -117,9 +118,9 @@ export async function getPremieringSoon(
   const start = new Date();
   const urls: string[] = [];
   for (let i = 0; i < days; i++) {
-    const date = new Date(start.getTime() + i * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
+    const day = new Date(start);
+    day.setDate(start.getDate() + i);
+    const date = localDateIso(day);
     urls.push(`/schedule?country=US&date=${date}`); // broadcast + cable
     urls.push(`/schedule/web?date=${date}`); // streaming (global)
   }

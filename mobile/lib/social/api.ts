@@ -2,6 +2,7 @@ import * as Contacts from "expo-contacts";
 import * as Crypto from "expo-crypto";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@/lib/supabase";
 import { byTopThenNewest } from "@/lib/format-social";
 import { normalizeEmail } from "./hash";
@@ -1033,6 +1034,7 @@ export async function reportContent(input: {
 export async function deleteAccount(): Promise<boolean> {
   const { error } = await supabase.rpc("delete_account");
   if (error) return false;
+  await AsyncStorage.removeItem(PUSH_TOKEN_KEY).catch(() => {});
   await supabase.auth.signOut();
   return true;
 }
@@ -1136,12 +1138,34 @@ export async function characterVoteTally(
 
 // ------------------------------------------------------- push notifications
 
+const PUSH_TOKEN_KEY = "social.pushToken";
+
 export async function registerPushToken(token: string): Promise<void> {
   const me = await uid();
   if (!me) return;
-  await supabase
+  const { error } = await supabase
     .from("push_tokens")
     .upsert({ user_id: me, token, updated_at: new Date().toISOString() });
+  if (!error) await AsyncStorage.setItem(PUSH_TOKEN_KEY, token).catch(() => {});
+}
+
+/**
+ * Forget this phone's push token for the signed-in account. Run before
+ * signing out, otherwise the server keeps sending that account's pushes to a
+ * phone someone else may sign in on next. Best-effort, never throws.
+ */
+export async function unregisterPushToken(): Promise<void> {
+  try {
+    const token = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
+    if (!token) return;
+    const me = await uid();
+    if (me) {
+      await supabase.from("push_tokens").delete().eq("user_id", me).eq("token", token);
+    }
+    await AsyncStorage.removeItem(PUSH_TOKEN_KEY);
+  } catch {
+    /* ignore: the server also drops a token when another account claims it */
+  }
 }
 
 /**

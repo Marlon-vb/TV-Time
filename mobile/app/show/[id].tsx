@@ -27,8 +27,9 @@ import {
   radius,
   scrimGradient,
 } from "@/lib/theme";
-import { epCode, fmtDate, relativeDay } from "@/lib/format";
+import { epCode, fmtDate, relativeDay, spokenEpisode } from "@/lib/format";
 import * as repo from "@/lib/repo";
+import { maybeAskForReview } from "@/lib/review";
 import * as tvmaze from "@/lib/tvmaze";
 import { rescheduleAll } from "@/lib/notifications";
 import WhereToWatch from "@/components/WhereToWatch";
@@ -58,7 +59,8 @@ export default function ShowScreen() {
 
   const [shareCard, setShareCard] = useState<CardData | null>(null);
   const [preview, setPreview] = useState<RemoteShow | null>(null);
-  const [previewFailed, setPreviewFailed] = useState(false);
+  // "missing": TVmaze has no such show. "offline": the request itself failed.
+  const [previewFailed, setPreviewFailed] = useState<"missing" | "offline" | null>(null);
   const [busy, setBusy] = useState(false);
   const followed = data !== null;
 
@@ -66,8 +68,8 @@ export default function ShowScreen() {
     if (data === null && !preview && !previewFailed) {
       void tvmaze
         .getShowWithEpisodes(showId)
-        .then((r) => (r ? setPreview(r.show) : setPreviewFailed(true)))
-        .catch(() => setPreviewFailed(true));
+        .then((r) => (r ? setPreview(r.show) : setPreviewFailed("missing")))
+        .catch(() => setPreviewFailed("offline"));
     }
   }, [data, preview, previewFailed, showId]);
 
@@ -86,8 +88,17 @@ export default function ShowScreen() {
           posterUrl: row.poster_url,
         });
       }
-      await rescheduleAll();
+      if (!row) {
+        Alert.alert("Couldn't add this show", "It is no longer listed on TVmaze.");
+        return;
+      }
+      await rescheduleAll().catch(() => {});
       reload();
+    } catch {
+      Alert.alert(
+        "Couldn't add this show",
+        "Check your connection and try again."
+      );
     } finally {
       setBusy(false);
     }
@@ -148,9 +159,9 @@ export default function ShowScreen() {
    * called from bulkChange: Mark all watched and mark-up-to are library
    * maintenance, not the moment this card is for.
    */
-  const maybeOfferFinish = () => {
+  const maybeOfferFinish = (): boolean => {
     const row = repo.getShowRow(showId);
-    if (!row) return;
+    if (!row) return false;
     const eps = repo.getEpisodes(showId);
     const earned = earnsFinishCard({
       status: row.status,
@@ -159,7 +170,7 @@ export default function ShowScreen() {
       singleEpisodeMark: true,
       spanHours: repo.watchSpanHours(showId),
     });
-    if (!earned) return;
+    if (!earned) return false;
     setShareCard({
       kind: "finished",
       showName: row.name,
@@ -170,6 +181,7 @@ export default function ShowScreen() {
         .reduce((n, e) => n + (e.runtime ?? row.runtime ?? 40), 0),
       rating: row.rating,
     });
+    return true;
   };
 
   // Plain local change (used by archive — no watch state touched).
@@ -193,8 +205,23 @@ export default function ShowScreen() {
   if (!show) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        {previewFailed ? (
+        {previewFailed === "missing" ? (
           <Text style={{ color: colors.muted }}>Show not found.</Text>
+        ) : previewFailed === "offline" ? (
+          <View style={{ alignItems: "center", gap: 12 }}>
+            <Text style={{ color: colors.muted }}>
+              Couldn't load this show. Check your connection.
+            </Text>
+            <Pressable
+              onPress={() => setPreviewFailed(null)}
+              accessibilityRole="button"
+              hitSlop={12}
+            >
+              <Text style={{ color: colors.accent, fontFamily: fonts.displayMedium }}>
+                Try again
+              </Text>
+            </Pressable>
+          </View>
         ) : (
           <ActivityIndicator color={colors.accent} />
         )}
@@ -229,7 +256,12 @@ export default function ShowScreen() {
     if (!ep) return;
     if (isWatched) {
       void social.recordWatchForEpisode(show, ep);
-      maybeOfferFinish();
+      const finished = maybeOfferFinish();
+      // The finish asks for a rating when its card is closed. Otherwise only
+      // ask when the catch-up question is not about to appear.
+      if (!finished && repo.countUnwatchedBefore(showId, epId) === 0) {
+        void maybeAskForReview("milestone");
+      }
       // bulkChange reconciles the whole show instead of publishing an activity
       // per filled-in episode — nobody wants six feed entries.
       offerCatchUp(showId, epId, () => bulkChange(() => repo.markUpTo(showId, epId)));
@@ -240,7 +272,14 @@ export default function ShowScreen() {
 
   return (
     <>
-      <ShareCardSheet card={shareCard} onClose={() => setShareCard(null)} />
+      <ShareCardSheet
+        card={shareCard}
+        onClose={() => {
+          const wasFinish = shareCard?.kind === "finished";
+          setShareCard(null);
+          if (wasFinish) void maybeAskForReview("finish");
+        }}
+      />
       <Stack.Screen options={{ title: "" }} />
       <Animated.ScrollView
         contentContainerStyle={{ paddingBottom: 48 }}
@@ -837,6 +876,12 @@ const EpisodeItem = memo(function EpisodeItem({
     <Pressable
       onPress={() => router.push(`/episode/${ep.id}` as never)}
       onLongPress={() => isAired && !isWatched && onMarkUpTo(ep.id)}
+      accessibilityRole="button"
+      accessibilityLabel={
+        spokenEpisode({ season: ep.season, number: ep.number, name: ep.name }) +
+        (isAired ? "" : ", not aired yet")
+      }
+      accessibilityHint="Opens the episode"
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -853,6 +898,7 @@ const EpisodeItem = memo(function EpisodeItem({
         disabled={!isAired}
         size={32}
         onToggle={(next) => onToggle(ep.id, next)}
+        label={spokenEpisode({ season: ep.season, number: ep.number, name: ep.name })}
       />
 
       <View style={{ flex: 1 }}>

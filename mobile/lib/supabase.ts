@@ -2,6 +2,7 @@ import "react-native-url-polyfill/auto";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient } from "@supabase/supabase-js";
 import Constants from "expo-constants";
+import { AppState } from "react-native";
 
 /**
  * Supabase client for the social layer. The publishable (anon) key is safe to
@@ -30,3 +31,13 @@ export const supabase = createClient(
     },
   }
 );
+
+// Supabase's React Native setup: refresh the session token only while the
+// app is in the foreground. Otherwise a token that expired overnight is still
+// being used on the first request after the phone wakes up.
+if (supabaseConfigured) {
+  AppState.addEventListener("change", (state) => {
+    if (state === "active") supabase.auth.startAutoRefresh();
+    else supabase.auth.stopAutoRefresh();
+  });
+}
