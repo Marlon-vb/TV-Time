@@ -39,6 +39,8 @@ import * as mirror from "@/lib/social/mirror";
 import { offerCatchUp } from "@/lib/catch-up";
 import SeasonRatings from "@/components/SeasonRatings";
 import ShareCardSheet from "@/components/ShareCardSheet";
+import ProgressPicker from "@/components/ProgressPicker";
+import { shouldAskProgress } from "@/lib/progress-pick";
 import { hasEnoughRatings } from "@/lib/rating-map";
 import { earnsFinishCard, type CardData } from "@/lib/share-card";
 import { useFocusData } from "@/lib/useFocusData";
@@ -62,6 +64,8 @@ export default function ShowScreen() {
   // "missing": TVmaze has no such show. "offline": the request itself failed.
   const [previewFailed, setPreviewFailed] = useState<"missing" | "offline" | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set right after a follow, when there is a real choice of where to start.
+  const [askProgress, setAskProgress] = useState(false);
   const followed = data !== null;
 
   useEffect(() => {
@@ -94,6 +98,7 @@ export default function ShowScreen() {
       }
       await rescheduleAll().catch(() => {});
       reload();
+      if (shouldAskProgress(repo.getEpisodes(showId))) setAskProgress(true);
     } catch {
       Alert.alert(
         "Couldn't add this show",
@@ -272,6 +277,14 @@ export default function ShowScreen() {
 
   return (
     <>
+      <ProgressPicker
+        showId={askProgress ? showId : null}
+        showName={data?.show.name}
+        onClose={(changed) => {
+          setAskProgress(false);
+          if (changed) reload();
+        }}
+      />
       <ShareCardSheet
         card={shareCard}
         onClose={() => {
