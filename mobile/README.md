@@ -27,56 +27,31 @@ Everything the web app does, natively:
   out. Signed out, episode alerts are scheduled on the phone at each episode's
   air time. Air dates refresh on launch and via background sync.
 
-## Run it on your iPhone (no Mac needed)
+## How releases ship
 
-1. Install **Expo Go** from the App Store on your iPhone.
-2. On your computer:
-   ```bash
-   cd mobile
-   npm install
-   npx expo start
-   ```
-3. Scan the QR code with the iPhone camera (phone and computer on the same
-   Wi-Fi). The app opens in Expo Go.
+There is no Expo cloud (EAS) and no Expo Go setup. The native iOS project is
+committed in `ios/`, and **Xcode Cloud** builds it:
 
-Note: in Expo Go, background sync doesn't run (Apple restriction on the Go
-sandbox) — air dates still refresh every time you open the app, and scheduled
-episode notifications work.
+1. Work happens on a feature branch and goes up as a pull request into
+   `claude/tv-tracking-app-n3wkwg`.
+2. Merging that pull request triggers Xcode Cloud, which builds, signs and
+   uploads the app to App Store Connect.
+3. Bump `version` in `app.json` for a user-visible release; the Xcode Cloud
+   scripts in `ios/ci_scripts/` copy it into the native project and set a
+   fresh build number.
 
-## Run it 24/7 from a Mac (Mac mini home server)
+Full setup and release notes: [../docs/xcode-cloud.md](../docs/xcode-cloud.md).
+To build and upload by hand on a Mac instead: [deploy/XCODE-BUILD.md](deploy/XCODE-BUILD.md).
 
-Register the server as a macOS service that starts at login and restarts on
-crashes:
+## Run it locally (Mac with Xcode)
 
 ```bash
-cd ~/TV-Time/mobile
-bash deploy/install-mac-service.sh
+cd mobile
+npm ci
+cd ios && pod install && cd ..
+npx expo start          # starts the Metro bundler for Debug builds
+open ios/TVTime.xcworkspace   # then Run on a simulator or a plugged-in iPhone
 ```
-
-It prints the stable URL for your phone (`exp://<your-mac>.local:8090` —
-uses the Mac's Bonjour name, so it survives IP changes). Enter it once in
-Expo Go; after that the app appears under "Recently opened".
-
-Also do these once so the Mac never naps:
-
-- `sudo pmset -a sleep 0` (never sleep; the display can still sleep)
-- System Settings → Users & Groups → enable automatic login for your user
-
-To ship updates to the running server: `bash deploy/update.sh`.
-
-Note: the phone loads the app from the Mac over your home network. Away
-from home, Expo Go opens its cached copy of the last-loaded version; for a
-fully independent install everywhere, use an EAS build (below).
-
-## Build a real standalone app (TestFlight)
-
-Makes the app install like a normal App Store app and shareable with friends,
-no Mac mini required. Requires the paid Apple Developer membership.
-
-- **Local Xcode build (no Expo cloud)** — build and sign on your own Mac:
-  **[deploy/XCODE-BUILD.md](deploy/XCODE-BUILD.md)**.
-- **EAS cloud build** — Expo compiles and signs it on their servers (needs a
-  free Expo account): **[deploy/TESTFLIGHT.md](deploy/TESTFLIGHT.md)**.
 
 ## Development
 

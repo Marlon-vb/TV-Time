@@ -16,14 +16,20 @@ App Store listing: name `TV App`, subtitle `Social Show & Movie Tracker`.
 
 ## Quick start
 
-1. Install **Expo Go** from the App Store on your iPhone.
-2. On your computer:
-   ```bash
-   cd mobile
-   npm ci
-   npx expo start
-   ```
-3. Scan the QR code with the iPhone camera (same Wi-Fi).
+Releases ship through **Xcode Cloud**: merging a pull request into
+`claude/tv-tracking-app-n3wkwg` builds the app and uploads it to App Store
+Connect. No Expo cloud (EAS) or Expo Go is involved. See
+[docs/xcode-cloud.md](docs/xcode-cloud.md).
+
+To run it locally on a Mac with Xcode:
+
+```bash
+cd mobile
+npm ci
+cd ios && pod install && cd ..
+npx expo start                 # Metro bundler for Debug builds
+open ios/TVTime.xcworkspace    # Run on a simulator or a plugged-in iPhone
+```
 
 ## Features
 
