@@ -53,16 +53,16 @@ language sql stable security definer set search_path = public as $$
   )
   -- watched_episodes carries no artwork, and hydrating 20 shows from TVmaze
   -- costs the client ten seconds. Activities do carry it, but clients write
-  -- activities, so only a name and poster that at least two people agree on
-  -- are borrowed; the client hydrates whatever is still missing.
+  -- activities, so posters must come from the image hosts the app uses, and
+  -- a name and poster more people agree on wins over the most recent one.
+  -- The client hydrates whatever is still missing.
   select a.show_id, a.watchers, a.episodes, art.show_name, art.poster_url
   from agg a
   left join lateral (
     select ac.show_name, ac.poster_url
     from public.activities ac
-    where ac.show_id = a.show_id and ac.poster_url is not null
+    where ac.show_id = a.show_id and ac.poster_url ~ '^https://(static\.tvmaze\.com|image\.tmdb\.org|[a-z0-9-]+\.mzstatic\.com)/'
     group by ac.show_name, ac.poster_url
-    having count(distinct ac.user_id) >= 2
     order by count(distinct ac.user_id) desc, max(ac.created_at) desc
     limit 1
   ) art on true
@@ -94,9 +94,8 @@ language sql stable security definer set search_path = public as $$
     select ac.show_name, ac.episode_name, ac.poster_url
     from public.activities ac
     where ac.show_id = a.show_id and ac.season = a.season
-      and ac.episode = a.episode and ac.poster_url is not null
+      and ac.episode = a.episode and ac.poster_url ~ '^https://(static\.tvmaze\.com|image\.tmdb\.org|[a-z0-9-]+\.mzstatic\.com)/'
     group by ac.show_name, ac.episode_name, ac.poster_url
-    having count(distinct ac.user_id) >= 2
     order by count(distinct ac.user_id) desc, max(ac.created_at) desc
     limit 1
   ) art on true

@@ -494,10 +494,11 @@ drop function if exists public.owner_username();
 insert into storage.buckets (id, name, public)
 values ('comment-photos', 'comment-photos', true)
 on conflict (id) do nothing;
--- Photos only, at most 5 MB each.
+-- Photos only, at most 10 MB each (a full-size iPhone photo at the app's
+-- 0.7 quality stays well under it).
 update storage.buckets
-   set file_size_limit = 5 * 1024 * 1024,
-       allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/gif']
+   set file_size_limit = 10 * 1024 * 1024,
+       allowed_mime_types = array['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/gif']
  where id = 'comment-photos';
 
 drop policy if exists "comment photos readable" on storage.objects;
