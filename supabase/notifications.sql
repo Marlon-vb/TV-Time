@@ -86,8 +86,8 @@ revoke all on function public.push_cooldown_ok(uuid, text, interval)
   from public, anon, authenticated;
 
 -- The show name to put in a push to p_user_id. Their own tracked copy first
--- (it came from their phone), else a name at least two different people
--- agree on. Never one stranger's say-so, since clients write activities.
+-- (it came from their phone), else the name most people's activities agree
+-- on, so one stranger's say-so only counts when nobody else has a say.
 create or replace function public.trusted_show_name(p_show_id integer, p_user_id uuid)
 returns text
 language plpgsql stable security definer set search_path = public as $$
@@ -104,8 +104,7 @@ begin
     select a.show_name into result from public.activities a
      where a.show_id = p_show_id and a.show_name is not null
      group by a.show_name
-    having count(distinct a.user_id) >= 2
-     order by count(distinct a.user_id) desc
+     order by count(distinct a.user_id) desc, max(a.created_at) desc
      limit 1;
   end if;
   return result;

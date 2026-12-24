@@ -285,7 +285,11 @@ owner, spammy pushes, oversized or foreign uploads, report handling, and
 comment photos left behind after a delete. All files are idempotent.
 
 1. **SQL Editor**, run these files in this order (each one whole):
-   `schema.sql`, `notifications.sql`, `trending.sql`, then `hardening.sql`.
+   `update-1.3.1.sql`, `notifications.sql`, `trending.sql`, then
+   `hardening.sql`. On a live project do not re-run `schema.sql` for this:
+   it drops and recreates functions that later files replaced (for example
+   `profile_watch_summary` from `watch-time.sql`). `update-1.3.1.sql` holds
+   only the parts of `schema.sql` that changed.
 2. **Add yourself as a moderator** so new reports reach your phone:
 
    ```sql
